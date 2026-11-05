@@ -1,2 +1,200 @@
-# uds-rag-analytics-platform
-An AI-powered conversational analytics platform combining RAG, semantic search, and structured data analytics to generate evidence-based insights from university survey responses.
+# UDS Conversational Survey Analytics
+
+An AI-powered conversational analytics platform for Northeastern University's
+Office of the Provost — **University Decision Support (UDS)**.
+
+It lets authorized users ask natural-language questions about open-ended survey
+responses and get **evidence-based** answers: real counts computed in SQL, real
+quotes pulled from the actual verbatims, and an explicit "that data isn't
+available" when the dataset genuinely cannot answer the question.
+
+**Initial use case:** Post-Graduation Destination Survey, 2016–2026
+(23,286 responses) — *"Do you feel Northeastern students have any advantages
+over non-Northeastern peers? Please explain."*
+
+> **Confidential data.** The survey verbatims are student data covered by an
+> NDA and the NU Student Confidentiality Agreement. **No survey data is tracked
+> in this repository.** See [Data handling](#data-handling).
+
+---
+
+## Why this isn't "just a chatbot"
+
+A language model asked *"what percentage of respondents mentioned co-op?"* will
+read a handful of retrieved comments and produce a confident, wrong number.
+That failure mode is unacceptable for institutional reporting.
+
+So this system splits the work in two:
+
+| The model does | The database does |
+|---|---|
+| Understand the question | Compute every count and percentage |
+| Decide which analysis to run | Select which verbatims are evidence |
+| Explain findings in prose | Enforce what data actually exists |
+
+**Statistics are never estimated from a sample of retrieved text.** They are
+computed with SQL over the full dataset, every time.
+
+---
+
+## Architecture
+
+```
+          user question
+                │
+                ▼
+      ┌───────────────────┐
+      │ ROUTER            │  classify intent
+      └─────────┬─────────┘
+                │
+   ┌────────────┼────────────┬──────────────┐
+   ▼            ▼            ▼              ▼
+QUALITATIVE  QUANTITATIVE  COMPARATIVE    MIXED
+semantic     SQL over      SQL group-by   stats + retrieval
+retrieval    full data     across cohorts
+   │            │            │              │
+   └────────────┴─────┬──────┴──────────────┘
+                      ▼
+          ┌───────────────────────┐
+          │ AVAILABILITY GUARD    │  can the data answer this?
+          └───────────┬───────────┘
+                      │  no → "not available in this dataset"
+                      ▼  yes
+          ┌───────────────────────┐
+          │ ANSWER COMPOSER       │  prose + numbers + quotes + caveats
+          └───────────────────────┘
+```
+
+Four routes, because the client's questions are genuinely four different kinds
+of problem:
+
+- **Qualitative** — *"Show me comments about co-op."* → semantic retrieval
+- **Quantitative** — *"What percentage mentioned co-op?"* → SQL aggregate
+- **Comparative** — *"Undergrad vs grad?"* → SQL group-by with coverage checks
+- **Mixed** — *"Why do grad students value networking more?"* → stats, then
+  retrieval of supporting evidence, then synthesis
+
+### Three independent axes
+
+A response is labelled on three axes that are deliberately *not* collapsed
+into one, because they answer different client questions:
+
+- **Stance** — does this person think there's an advantage? (`yes` / `no` /
+  `mixed` / `unclear` / `no_response`)
+- **Theme** — what do they credit? (co-op, networking, reputation, …) —
+  **many themes per response**
+- **Sentiment** — emotional valence (`positive` / `neutral` / `negative` / `mixed`)
+
+A flat `"No"` is `stance=no, sentiment=neutral`. *"No, and I resent paying for
+it"* is `stance=no, sentiment=negative`. Collapsing these would make both the
+sentiment breakdown and the advantage/no-advantage split wrong.
+
+### Theme presence is four-valued, not boolean
+
+```
+explicit      stated outright
+implicit      strongly implied
+not_mentioned checked for, genuinely absent
+unclear       ambiguous — routed to human review
+```
+
+A missing label is never read as proof a theme was absent. This is a direct
+requirement from the SOW and it changes how denominators are computed.
+
+---
+
+## Quickstart
+
+```bash
+pip install -r requirements.txt
+```
+
+Place the source workbook at `data/raw/UDS_Project_Clean.xlsx` (see
+[`data/README.md`](data/README.md)), then:
+
+```bash
+python scripts/run_build.py
+```
+
+This rebuilds `data/processed/uds.db` from scratch. Safe to re-run — the
+database is a derived artifact, fully reproducible from `data/raw` + `config/`.
+The source workbook is opened **read-only and never modified**.
+
+---
+
+## Project layout
+
+```
+config/
+  settings.yaml        paths, thresholds, FIELD AVAILABILITY CONTRACT
+  normalization.yaml   cross-year name reconciliation maps
+  taxonomy.yaml        theme definitions, stance and sentiment rules
+src/uds/
+  schema.sql           the analytical data model
+  config.py            config loading + fingerprinting
+  normalize.py         text and field normalization
+  ingest.py            Phase 2 pipeline
+  db.py                SQLite access
+  classify/            Phase 3 theme/stance/sentiment classification
+scripts/
+  run_build.py         build the database
+docs/
+  01_data_readiness_report.md
+  02_data_dictionary.md
+data/                  NEVER COMMITTED — see data/README.md
+```
+
+Logic lives in `config/*.yaml`, not in the code. Adding a theme, retuning a
+threshold or fixing a name mapping is a config edit, not a code change — which
+is what makes this reusable across surveys rather than welded to one
+spreadsheet.
+
+---
+
+## What the data can and cannot answer
+
+The build measures per-field, per-year coverage and stores it in
+`field_coverage`. `field_registry` records declared availability. The query
+layer consults both **before** answering.
+
+Known limits in the current dataset:
+
+| Field | Status |
+|---|---|
+| `citizenship` | **Does not exist.** Client question 27 cannot be answered as written. The IPEDS value *"Non-Resident Alien"* is a race/ethnicity reporting category, **not** a citizenship indicator, and is not substituted for one. |
+| `age_at_graduation` | Present only in 2017, 2019, 2023, 2026 — 100% missing in the other seven years. |
+| `campus` | ~37% populated overall; 100% missing in 2017 and 2019. Not usable for cross-year comparison. |
+| `student_level` | 100% missing in 2017 — exclude 2017 from undergrad/grad splits. |
+| `program` | 98% missing in 2018. |
+| themes, sentiment | **Not supplied by UDS.** Generated by this project's Phase 3 pipeline; every label is traceable to a method and model version. |
+
+When a question targets an unavailable field, the system says so. It does not
+substitute a proxy and it does not estimate.
+
+---
+
+## Data handling
+
+- `data/` is **deny-by-default** in `.gitignore` — everything is excluded, then
+  only `.gitkeep` and `README.md` are allowed back.
+- Data file types (`.xlsx`, `.csv`, `.pkl`, `.db`, …) are excluded repo-wide as
+  a second layer, catching stray exports outside `data/`.
+- Vector stores and embeddings are treated as **sensitive**, not as build
+  output — they are derived from the verbatims and can leak their content.
+- Example quotes in `config/taxonomy.yaml` are **hand-written paraphrases**,
+  not real student responses.
+- LLM-based classification is **off by default**. Sending verbatims to an
+  external API requires written approval from UDS; see `classification.llm`
+  in `config/settings.yaml`.
+
+---
+
+## Status
+
+| Phase | State |
+|---|---|
+| 1 — Data readiness audit | Complete — see `docs/01_data_readiness_report.md` |
+| 2 — Preprocessing + data model | Complete — `scripts/run_build.py` |
+| 3 — Theme & sentiment analytics | In progress |
+| 4 — Retrieval + routing layer | Not started |
+| 5 — Conversational interface | Not started |
