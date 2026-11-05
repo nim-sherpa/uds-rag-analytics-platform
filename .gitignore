@@ -1,0 +1,200 @@
+# ===========================================================================
+# UDS Conversational Analytics - .gitignore
+#
+# THIS PROJECT HANDLES CONFIDENTIAL STUDENT SURVEY DATA COVERED BY AN NDA.
+# No survey data - raw, interim, processed, exported or sampled - may ever
+# be committed. The rules below are deny-by-default for the data directories:
+# everything under data/ is ignored, and only structural placeholders and
+# documentation are allowed back in.
+# ===========================================================================
+
+# ---------------------------------------------------------------------------
+# 1. SURVEY DATA  (deny everything under data/, then re-allow structure only)
+# ---------------------------------------------------------------------------
+data/**
+!data/
+!data/**/
+!data/**/.gitkeep
+!data/**/README.md
+
+# ---------------------------------------------------------------------------
+# 2. DATA FILE TYPES - belt and braces, anywhere in the tree.
+#    Catches a stray export dropped outside data/ by accident.
+# ---------------------------------------------------------------------------
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.tsv
+*.parquet
+*.feather
+*.pkl
+*.pickle
+*.sav
+*.dta
+*.jsonl
+# Temporary Excel lock files (e.g. ~$UDS_Project_Clean.xlsx)
+~$*
+
+# ---------------------------------------------------------------------------
+# 3. DATABASES
+# ---------------------------------------------------------------------------
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+*.duckdb
+
+# ---------------------------------------------------------------------------
+# 4. SECRETS, CREDENTIALS, API KEYS
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.env
+secrets.*
+credentials.*
+*credentials*.json
+service-account*.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+.aws/
+.gcloud/
+.azure/
+*_rsa
+*_dsa
+*_ed25519
+*.ppk
+api_key*
+apikey*
+token.txt
+.netrc
+.htpasswd
+
+# ---------------------------------------------------------------------------
+# 5. VECTOR STORES / MODEL ARTIFACTS
+#    Embeddings are derived from the verbatims and can leak content, so they
+#    are treated as sensitive data, not as build output.
+# ---------------------------------------------------------------------------
+*.faiss
+*.index
+*.bin
+*.npy
+*.npz
+chroma/
+.chroma/
+chroma_db/
+vectorstore/
+vector_store/
+embeddings/
+.cache/
+models/
+
+# ---------------------------------------------------------------------------
+# 6. REPORTS & EXPORTS THAT MAY QUOTE VERBATIMS
+#    Generated deliverables are regenerated from source; anything containing
+#    student quotes stays out of version control.
+# ---------------------------------------------------------------------------
+outputs/
+exports/
+reports/generated/
+*.verbatims.*
+*_quotes.*
+
+# ---------------------------------------------------------------------------
+# 7. PYTHON
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+develop-eggs/
+downloads/
+eggs/
+.eggs/
+lib60/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+.virtualenv/
+virtualenv/
+
+# Testing / coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.hypothesis/
+coverage.xml
+*.cover
+
+# Type checkers / linters
+.mypy_cache/
+.dmypy.json
+.pyre/
+.ruff_cache/
+.pytype/
+
+# ---------------------------------------------------------------------------
+# 8. JUPYTER
+#    Notebook outputs routinely embed survey rows - strip or exclude.
+# ---------------------------------------------------------------------------
+.ipynb_checkpoints/
+*-checkpoint.ipynb
+profile_default/
+ipython_config.py
+
+# ---------------------------------------------------------------------------
+# 9. OS / EDITOR
+# ---------------------------------------------------------------------------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+!.vscode/settings.json.example
+*.swp
+*.swo
+*~
+.netrwhist
+
+# ---------------------------------------------------------------------------
+# 10. LOGS & TEMP
+# ---------------------------------------------------------------------------
+*.log
+logs/
+tmp/
+temp/
+.scratch/
+
+# ---------------------------------------------------------------------------
+# 11. LOCAL TOOL SETTINGS (machine-specific; contains local filesystem paths)
+# ---------------------------------------------------------------------------
+.claude/settings.local.json

@@ -1,0 +1,234 @@
+# ---------------------------------------------------------------------------
+# UDS THEME TAXONOMY  -  Post-Graduation Destination Survey
+# Question: "Do you feel Northeastern students have any advantages over
+#            non-Northeastern peers? Please explain."
+#
+# HOW THIS WAS BUILT
+# The source workbook contains NO theme labels, so this taxonomy had to be
+# created. It is grounded in a unigram/bigram frequency analysis of all
+# 23,241 non-blank verbatims (see docs/01_data_readiness_report.md), then
+# aligned to the themes the client explicitly asks about in the SOW.
+#
+# HOW TO READ A THEME
+#   code        stable machine key - never change once data is labelled
+#   label       human-readable name shown in the UI
+#   definition  the coding rule; this is what a human reviewer applies
+#   explicit    regex that counts as an EXPLICIT mention
+#   implicit    regex that counts as an IMPLICIT mention (lower confidence)
+#   exclude     regex that vetoes a match (negation / wrong sense)
+#
+# A response may carry MANY themes. Absence of a theme is recorded as
+# "not_mentioned", which is NOT the same as "we did not check" - see the
+# presence values in src/uds/classify/rules.py.
+#
+# Patterns are matched case-insensitively against the normalized text.
+# ---------------------------------------------------------------------------
+
+version: "1.0"
+question_id: "Q_ADVANTAGE"
+
+themes:
+
+  - code: co_op_experiential
+    label: "Co-op / Experiential Learning"
+    definition: >-
+      Mentions Northeastern's co-op program, experiential learning, or
+      internships as a point of difference. This is the single most common
+      theme in the corpus.
+    explicit: '\bco[\s\-]?ops?\b|\bco[\s\-]?op\b|experiential|\bcoops?\b'
+    implicit: '\bintern(ship)?s?\b|work[\s\-]study|practicum|placements?\b'
+    exclude: '\bcooperat(e|ion|ive)\b'
+    # NOTE: all examples in this file are illustrative paraphrases written by
+    # hand, NOT verbatim student responses. Actual verbatims are confidential
+    # and live only in data/, which is excluded from version control.
+    examples:
+      - "The co-op program is what sets us apart"
+      - "Yes, co-op experience makes a big difference"
+
+  - code: work_experience
+    label: "Real-World / Professional Work Experience"
+    definition: >-
+      Mentions accumulated real-world, professional, industry or full-time
+      work experience as the advantage. Distinct from co_op_experiential:
+      this is the OUTCOME (having experience) rather than the PROGRAM that
+      produced it. Many responses carry both.
+    explicit: 'work(ing)?\s+experience|professional\s+experience|industry\s+experience|real[\s\-]world|prior\s+experience|hands[\s\-]on'
+    implicit: '\bexperienced?\b|full[\s\-]?time\s+(work|job|role|position)|on\s+the\s+job'
+    exclude: '\bno\s+(work\s+)?experience\b|lack\s+of\s+experience'
+    examples:
+      - "more work experience than other graduates"
+
+  - code: career_job_placement
+    label: "Career Readiness / Job Placement"
+    definition: >-
+      References employment outcomes: getting hired, job search, job market
+      competitiveness, employability, resume strength, or being prepared for
+      the workforce.
+    explicit: '\bjobs?\b|\bcareers?\b|employ(ed|ment|able|ability|ers?)?\b|hir(e|ed|ing)|job\s+market|job\s+search|job\s+offers?|placement|\bresum[eé]\b|workforce'
+    implicit: 'better\s+prepared|prepared\s+for|ready\s+for\s+(work|the\s+workforce)|competitive\s+(in|candidate)|marketable'
+    exclude: ''
+    examples:
+      - "Easier to find a job after graduation"
+
+  - code: networking_connections
+    label: "Networking / Industry Connections"
+    definition: >-
+      Mentions professional networks, industry contacts, employer
+      relationships or connections built through the university.
+    explicit: '\bnetwork(s|ing)?\b|\bconnections?\b|\bcontacts?\b|industry\s+(ties|relationships|partners)'
+    implicit: 'know\s+people|who\s+you\s+know|foot\s+in\s+the\s+door|referrals?'
+    exclude: '\bnetwork(ing)?\s+(engineer|administrator|security|protocol|traffic)\b|computer\s+network'
+    examples:
+      - "The connections you make on co-op are invaluable"
+
+  - code: alumni_network
+    label: "Alumni Network"
+    definition: "Specifically references alumni or the alumni network."
+    explicit: '\balumni\b|\balumnus\b|\balumna\b|\balums?\b'
+    implicit: 'former\s+students|graduates\s+(who|already)\s+work'
+    exclude: ''
+    examples:
+      - "Strong alumni network in the Boston area"
+
+  - code: brand_reputation
+    label: "Brand / Reputation / Prestige"
+    definition: >-
+      References Northeastern's name recognition, reputation, prestige,
+      rankings or how employers perceive the institution.
+    explicit: '\bbrand\b|\breputation\b|\bprestig(e|ious)\b|name\s+recognition|\brank(ing|ed|s)?\b|well[\s\-]known|recogniz(ed|able)'
+    implicit: 'the\s+name\s+(itself|carries|helps)|looks\s+good\s+on\s+(a\s+)?resum'
+    exclude: ''
+    examples:
+      - "Northeastern's reputation opens doors"
+
+  - code: skills_technical
+    label: "Technical / Hard Skills"
+    definition: >-
+      Mentions concrete technical or domain skills - programming, lab,
+      engineering, analytical or software proficiency.
+    explicit: 'technical\s+skills?|hard\s+skills?|\bcoding\b|\bprogramming\b|software\s+skills?|lab\s+skills?|technical\s+(knowledge|ability|experience)'
+    implicit: '\btechnical\b|\btools?\s+and\s+technolog|industry\s+(tools|software)'
+    exclude: ''
+    examples:
+      - "We graduate with real technical skills"
+
+  - code: skills_professional_soft
+    label: "Professional / Soft Skills"
+    definition: >-
+      Mentions communication, teamwork, professionalism, workplace etiquette,
+      time management, leadership or other interpersonal capabilities.
+    explicit: 'soft\s+skills?|professional(ism|\s+skills?)|communicat(ion|e|ing)|teamwork|interpersonal|leadership|time\s+management|work\s+ethic|problem[\s\-]solving'
+    implicit: 'how\s+to\s+(behave|act|work)\s+in\s+(a\s+)?(professional|office|corporate)|office\s+etiquette|workplace\s+(norms|culture)'
+    exclude: ''
+    examples:
+      - "Better communication and professionalism in the workplace"
+
+  - code: global_international
+    label: "Global / Study Abroad Experience"
+    definition: >-
+      References international experience, study abroad, global programs or
+      Northeastern's Dialogue of Civilizations.
+    explicit: 'study\s+abroad|studied\s+abroad|\babroad\b|dialogue\s+of\s+civilizations?|\bglobal\b|international\s+(experience|exposure|opportunit)'
+    implicit: 'overseas|different\s+countr(y|ies)|global\s+perspective'
+    exclude: '\bglobal\s+(warming|health\s+crisis)\b'
+    examples:
+      - "Study abroad and global co-op opportunities"
+
+  - code: academics_curriculum
+    label: "Academics / Curriculum / Faculty"
+    definition: >-
+      References academic rigor, quality of teaching, faculty, coursework or
+      the curriculum itself as the advantage.
+    explicit: '\bcurriculum\b|\bcoursework\b|\bprofessors?\b|\bfaculty\b|academic(s|\s+rigor)?|quality\s+of\s+(education|teaching)|\brigor(ous)?\b|class(es|room)\b'
+    implicit: 'what\s+(we|I)\s+learned\s+in\s+class|education\s+(itself|quality)'
+    exclude: ''
+    examples:
+      - "The rigor of the engineering curriculum"
+
+  - code: maturity_independence
+    label: "Maturity / Confidence / Adaptability"
+    definition: >-
+      References personal growth outcomes: maturity, independence,
+      confidence, adaptability or self-direction gained through the program.
+    explicit: '\bmaturit(y|e)\b|\bmature\b|\bconfiden(t|ce)\b|\bindependen(t|ce)\b|adaptab(le|ility)|self[\s\-](directed|sufficient|motivated)'
+    implicit: 'grew\s+up|more\s+responsible|handle\s+(pressure|ambiguity)'
+    exclude: ''
+    examples:
+      - "More mature and confident entering the workplace"
+
+  - code: no_advantage
+    label: "No Advantage Asserted"
+    definition: >-
+      The respondent states there is no advantage, or denies a meaningful
+      difference from non-Northeastern peers. Detected primarily by the
+      STANCE classifier rather than keywords; this theme records the
+      substantive claim.
+    explicit: '^\s*(no|nope|nah|not\s+really|not\s+particularly|not\s+at\s+all)\b|no\s+(real\s+)?advantages?\b|\bnot\s+any\s+advantage|don.?t\s+(think|feel|believe)\s+(so|there)|\bno\s+different\b|same\s+as\s+(other|any)'
+    implicit: 'depends\s+(entirely\s+)?on\s+the\s+(student|person|individual)|any\s+(good\s+)?school'
+    exclude: ''
+    examples:
+      - "No"
+      - "I don't think so"
+
+  - code: disadvantage_mentioned
+    label: "Disadvantage / Criticism Raised"
+    definition: >-
+      The respondent volunteers a drawback - cost, tuition, debt, burnout,
+      lost time, weaker academics, administrative problems - whether or not
+      they also name an advantage. Supports the client question
+      "Were any disadvantages mentioned alongside the advantages?"
+    explicit: '\bdisadvantage|\bdownside|\bdrawback|too\s+expensive|\btuition\b|\bdebt\b|\bburn(ed|t)?\s*out\b|not\s+worth\s+(it|the)|overprice|\bcost\s+(is|was|of)\b'
+    implicit: 'behind\s+in\s+(coursework|classes)|lost\s+(a\s+)?(year|semester|time)|five\s+years?\s+instead'
+    exclude: ''
+    examples:
+      - "Yes, but the tuition cost is not worth it"
+
+  - code: uncertain_unknown
+    label: "Uncertain / Don't Know"
+    definition: >-
+      The respondent expresses genuine uncertainty rather than a yes or no.
+      Kept separate so these are never silently counted as "no".
+    explicit: '^\s*(not\s+sure|unsure|maybe|i\s+don.?t\s+know|idk|no\s+idea|hard\s+to\s+say|possibly|perhaps)\b|can.?t\s+(say|tell)|\bunsure\b'
+    implicit: 'difficult\s+to\s+compare|no\s+basis\s+for\s+comparison|haven.?t\s+(thought|considered)'
+    exclude: ''
+    examples:
+      - "Not sure"
+
+# ---------------------------------------------------------------------------
+# STANCE - a SEPARATE axis from theme.
+# Answers the client question "% of respondents who felt there IS an
+# advantage vs NO advantage". A response has exactly one stance.
+# ---------------------------------------------------------------------------
+stance:
+  values:
+    - code: "yes"
+      label: "Perceives an advantage"
+    - code: "no"
+      label: "Perceives no advantage"
+    - code: "mixed"
+      label: "Qualified / both advantage and reservation"
+    - code: "unclear"
+      label: "Uncertain or cannot be determined"
+    - code: "no_response"
+      label: "Blank or non-answer"
+
+  # Evaluated in order; first decisive signal wins. Leading affirmation or
+  # negation at the START of a response is the strongest evidence, because
+  # this is a yes/no question with an explain prompt.
+  negation_lead: '^\s*\W*(no+|nope|nah|not\s+really|not\s+particularly|not\s+at\s+all|not\s+especially|i\s+don.?t\s+think|i\s+do\s+not\s+think|i\s+wouldn.?t\s+say)\b'
+  affirmation_lead: '^\s*\W*(yes+|yeah|yep|yup|absolutely|definitely|certainly|of\s+course|for\s+sure|100%|very\s+much|i\s+do|sure)\b'
+  uncertain_lead: '^\s*\W*(not\s+sure|unsure|maybe|perhaps|possibly|i\s+don.?t\s+know|idk|no\s+idea|hard\s+to\s+say)\b'
+  # Contrast markers that turn a leading yes into "mixed".
+  contrast: '\b(but|however|although|though|that\s+said|on\s+the\s+other\s+hand|unfortunately)\b'
+
+# ---------------------------------------------------------------------------
+# SENTIMENT - a THIRD axis, about the emotional valence of the comment.
+# Deliberately distinct from stance: "No, and I resent paying for it" is
+# stance=no + sentiment=negative, whereas a flat "No" is stance=no +
+# sentiment=neutral.
+# ---------------------------------------------------------------------------
+sentiment:
+  values: ["positive", "neutral", "negative", "mixed"]
+  positive: '\b(great|excellent|amazing|invaluable|huge|strong|significant|wonderful|fantastic|best|love|incredible|outstanding|tremendous|far\s+ahead|much\s+better|well\s+prepared|definitely|absolutely)\b'
+  negative: '\b(terrible|awful|poor|waste|useless|disappoint(ed|ing)|overpriced|not\s+worth|resent|regret|frustrat(ed|ing)|lacking|failed|worse|behind)\b'
+  intensifier: '\b(very|really|extremely|incredibly|so|much|far|way)\b'

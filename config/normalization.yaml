@@ -1,0 +1,147 @@
+# ---------------------------------------------------------------------------
+# UDS field normalization map
+#
+# WHY THIS FILE EXISTS
+# The source workbook spells the same college/level/race differently in
+# different survey years. Some years were exported with a character limit, so
+# values arrive truncated ("Black or African A", "Undergrad Spe").
+# Comparing across years is impossible until these are reconciled.
+#
+# RULE: we never delete or invent a value. Anything unknown, missing, blank or
+# ambiguous becomes the explicit sentinel "Not Available" and is carried
+# through the whole pipeline as a real, countable category.
+# ---------------------------------------------------------------------------
+
+sentinel: "Not Available"
+
+# Source values that mean "we do not know", in any field.
+missing_tokens:
+  - ""
+  - "Not Available"
+  - "Not available"
+  - "NOT AVAILABLE"
+  - "Unknown"
+  - "99"
+  - "N/A"
+  - "NA"
+  - "null"
+  - "NULL"
+
+fields:
+
+  # -------------------------------------------------------------------------
+  # COLLEGE
+  # 2025 is the only year exported with long-form college names; every other
+  # year uses the abbreviated form. "Coll of Computer & Info Sci" (CCIS) is the
+  # pre-2018 name of what is now Khoury College of Computer Sciences.
+  # That merge is a JUDGMENT CALL - see docs/01_data_readiness_report.md.
+  # Set merge_ccis_into_khoury: false to keep them separate.
+  # -------------------------------------------------------------------------
+  college:
+    source: COLLEGE_DESC
+    merge_ccis_into_khoury: true
+    map:
+      "Bouve College of Hlth Sciences": "Bouvé College of Health Sciences"
+      "Bouve College of Health Sciences": "Bouvé College of Health Sciences"
+      "Coll of Arts, Media & Design": "College of Arts, Media and Design"
+      "College of Arts, Media and Design": "College of Arts, Media and Design"
+      "Khoury Coll of Comp Sciences": "Khoury College of Computer Sciences"
+      "Khoury College of Computer Sciences": "Khoury College of Computer Sciences"
+      "Coll of Computer & Info Sci": "Khoury College of Computer Sciences"
+      "Coll of Professional Studies": "College of Professional Studies"
+      "College of Professional Studies": "College of Professional Studies"
+      "Coll of Soc Sci & Humanities": "College of Social Sciences and Humanities"
+      "College of Social Sciences and Humanities": "College of Social Sciences and Humanities"
+      "College of Engineering": "College of Engineering"
+      "College of Science": "College of Science"
+      "D'Amore-McKim School Business": "D'Amore-McKim School of Business"
+      "D'Amore-McKim School of Business": "D'Amore-McKim School of Business"
+      "School of Law": "School of Law"
+
+  # -------------------------------------------------------------------------
+  # STUDENT LEVEL
+  # Truncated variants ("Undergrad Spe") are the same category as the full
+  # string. level_group is the coarse roll-up the client asks for in
+  # "How do responses differ between undergraduate and graduate students?"
+  # -------------------------------------------------------------------------
+  student_level:
+    source: STUDENT_LEVEL_DESC
+    map:
+      "Undergraduate": "Undergraduate"
+      "Graduate": "Graduate"
+      "CPS - Graduate": "Graduate (CPS)"
+      "CPS - Undergraduate Semester": "Undergraduate (CPS)"
+      "Undergrad Specialty Semester": "Undergraduate (Specialty)"
+      "Undergrad Special": "Undergraduate (Specialty)"
+      "Undergrad Spe": "Undergraduate (Specialty)"
+      "Law": "Law"
+    # Coarse roll-up used for undergrad-vs-grad comparisons.
+    group_map:
+      "Undergraduate": "Undergraduate"
+      "Undergraduate (CPS)": "Undergraduate"
+      "Undergraduate (Specialty)": "Undergraduate"
+      "Graduate": "Graduate"
+      "Graduate (CPS)": "Graduate"
+      "Law": "Law"
+
+  # -------------------------------------------------------------------------
+  # RACE / ETHNICITY (IPEDS)
+  # Truncation repair only. The bare code "99" is treated as missing.
+  #
+  # NOTE: "Non-Resident Alien" is an IPEDS reporting category, NOT a
+  # citizenship field. See citizenship_available: false in settings.yaml.
+  # -------------------------------------------------------------------------
+  race:
+    source: IPEDS_RACE_NAME
+    map:
+      "White": "White"
+      "Asian": "Asian"
+      "Non-Resident Alien": "Non-Resident Alien"
+      "Hispanic or Latino": "Hispanic or Latino"
+      "Black or African American": "Black or African American"
+      "Black or African A": "Black or African American"
+      "Two or more Races": "Two or more Races"
+      "Race and Ethnicity Unknown": "Race and Ethnicity Unknown"
+      "Race and Ethnicity": "Race and Ethnicity Unknown"
+      "American Indian or Alaska Native": "American Indian or Alaska Native"
+      "Native Hawaiian or Pacific Islander": "Native Hawaiian or Pacific Islander"
+      "Native Hawaiian or": "Native Hawaiian or Pacific Islander"
+
+  # -------------------------------------------------------------------------
+  # GENDER
+  # "Not Available" (absent from the system of record) and "Not Reported"
+  # (respondent declined) are kept DISTINCT - they mean different things and
+  # the client may want to report them differently.
+  # -------------------------------------------------------------------------
+  gender:
+    source: GENDER_DESC
+    preserve_distinct_missing: true
+    map:
+      "Female": "Female"
+      "Male": "Male"
+      "Not Reported": "Not Reported"
+
+  # -------------------------------------------------------------------------
+  # CAMPUS
+  # Free-text-ish location strings collapsed to a canonical campus.
+  # Bare "CA" is genuinely ambiguous (could be Silicon Valley, Oakland,
+  # San Jose or San Francisco) so it is kept as its own honest label rather
+  # than guessed into one of them.
+  # -------------------------------------------------------------------------
+  campus:
+    source: CAMPUS_DESC
+    map:
+      "Boston": "Boston"
+      "Toronto, Canada": "Toronto"
+      "Toronto": "Toronto"
+      "Vancouver, Canada": "Vancouver"
+      "Seattle, WA": "Seattle"
+      "Portland, Maine": "Portland, ME"
+      "Silicon Valley, CA": "Silicon Valley"
+      "San Jose, CA": "San Jose"
+      "San Francisco, CA": "San Francisco"
+      "Oakland, CA": "Oakland"
+      "Charlotte, NC": "Charlotte"
+      "Arlington, VA": "Arlington, VA"
+      "Miami, FL": "Miami"
+      "CA": "California (campus unspecified)"

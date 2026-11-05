@@ -1,0 +1,248 @@
+-- ---------------------------------------------------------------------------
+-- UDS Conversational Analytics - analytical data model
+--
+-- WHY SQLite
+--   * One file, no server to install or administer.
+--   * Real SQL, so every count and percentage the chatbot reports is COMPUTED
+--     by the database, never estimated by a language model.
+--   * 23k rows is trivial for it; this scales to millions before it matters.
+--
+-- WHY THIS SHAPE
+--   The grain is deliberately NOT "one row per response". Themes are stored in
+--   their own table so a single response can carry many themes - which is how
+--   people actually answer ("co-op gave me experience and connections").
+--   Stance, sentiment and theme are three INDEPENDENT axes.
+-- ---------------------------------------------------------------------------
+
+PRAGMA foreign_keys = ON;
+
+-- --------------------------------------------------------------------------
+-- Reference: surveys and their questions. Lets a second survey be added
+-- later without touching any of the code that queries responses.
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS survey (
+    survey_id     TEXT PRIMARY KEY,
+    survey_name   TEXT NOT NULL,
+    year_min      INTEGER,
+    year_max      INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS question (
+    question_id   TEXT PRIMARY KEY,
+    survey_id     TEXT NOT NULL REFERENCES survey(survey_id),
+    question_text TEXT NOT NULL,
+    question_type TEXT NOT NULL DEFAULT 'open_ended'
+);
+
+-- --------------------------------------------------------------------------
+-- Respondent attributes. Every column stores the NORMALIZED value and keeps
+-- the raw source string beside it, so nothing is lost and any normalization
+-- decision can be audited or reversed.
+--
+-- Missing data is stored as the literal string 'Not Available' - never NULL,
+-- never blank, never imputed - so that "unavailable" is a countable,
+-- reportable category rather than a silent gap.
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS respondent (
+    respondent_id     TEXT PRIMARY KEY,   -- = Dummy ID from source
+    survey_year       INTEGER NOT NULL,
+
+    college           TEXT NOT NULL DEFAULT 'Not Available',
+    college_raw       TEXT,
+    campus            TEXT NOT NULL DEFAULT 'Not Available',
+    campus_raw        TEXT,
+    major             TEXT NOT NULL DEFAULT 'Not Available',
+    degree            TEXT NOT NULL DEFAULT 'Not Available',
+    program           TEXT NOT NULL DEFAULT 'Not Available',
+    gender            TEXT NOT NULL DEFAULT 'Not Available',
+    race              TEXT NOT NULL DEFAULT 'Not Available',
+    student_level     TEXT NOT NULL DEFAULT 'Not Available',
+    student_level_raw TEXT,
+    level_group       TEXT NOT NULL DEFAULT 'Not Available',  -- UG / Grad / Law
+    age_at_graduation INTEGER                                  -- NULL where absent
+);
+
+CREATE INDEX IF NOT EXISTS ix_resp_year  ON respondent(survey_year);
+CREATE INDEX IF NOT EXISTS ix_resp_coll  ON respondent(college);
+CREATE INDEX IF NOT EXISTS ix_resp_level ON respondent(level_group);
+CREATE INDEX IF NOT EXISTS ix_resp_gend  ON respondent(gender);
+
+-- --------------------------------------------------------------------------
+-- The verbatim responses.
+--   raw_text   - EXACTLY as supplied. Never edited. This is the evidence of
+--                record and what gets quoted back to the user.
+--   clean_text - whitespace-normalized copy used for matching only.
+-- Blank and non-answer rows are RETAINED and flagged, not deleted, so that
+-- denominators can be stated honestly.
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS response (
+    response_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    respondent_id TEXT NOT NULL REFERENCES respondent(respondent_id),
+    survey_id     TEXT NOT NULL REFERENCES survey(survey_id),
+    question_id   TEXT NOT NULL REFERENCES question(question_id),
+    survey_year   INTEGER NOT NULL,
+
+    raw_text      TEXT,
+    clean_text    TEXT,
+
+    word_count    INTEGER NOT NULL DEFAULT 0,
+    char_count    INTEGER NOT NULL DEFAULT 0,
+
+    is_blank      INTEGER NOT NULL DEFAULT 0,  -- no text at all
+    is_non_answer INTEGER NOT NULL DEFAULT 0,  -- "n/a", "idk", punctuation only
+    is_analyzable INTEGER NOT NULL DEFAULT 1,  -- NOT blank and NOT non-answer
+    is_short      INTEGER NOT NULL DEFAULT 0,  -- <= short_max_words
+    is_detailed   INTEGER NOT NULL DEFAULT 0,  -- >= detailed_min_words
+
+    -- Duplicate bookkeeping. Duplicates are FLAGGED, NEVER DELETED: in this
+    -- corpus they are overwhelmingly different people giving the same short
+    -- answer ("No", "Co-op"), not repeat submissions.
+    text_hash     TEXT,
+    dup_group_n   INTEGER NOT NULL DEFAULT 1,
+    is_dup_repeat INTEGER NOT NULL DEFAULT 0,
+
+    UNIQUE (respondent_id, question_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_response_year ON response(survey_year);
+CREATE INDEX IF NOT EXISTS ix_response_q    ON response(question_id);
+CREATE INDEX IF NOT EXISTS ix_response_anz  ON response(is_analyzable);
+
+-- --------------------------------------------------------------------------
+-- Theme taxonomy, loaded from config/taxonomy.yaml.
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS theme (
+    theme_code  TEXT PRIMARY KEY,
+    label       TEXT NOT NULL,
+    definition  TEXT,
+    version     TEXT
+);
+
+-- --------------------------------------------------------------------------
+-- MANY-TO-MANY: one response -> many themes.
+--
+-- `presence` is the critical column. The SOW is explicit that a missing
+-- label must not be read as proof the theme was absent, so presence is a
+-- four-valued judgment, not a boolean:
+--     explicit      - stated outright
+--     implicit      - strongly implied
+--     not_mentioned - checked for and genuinely absent
+--     unclear       - ambiguous; needs a human
+--
+-- `evidence` stores the exact span that triggered the label, so every claim
+-- the chatbot makes can be traced to words the respondent actually wrote.
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS response_theme (
+    response_id   INTEGER NOT NULL REFERENCES response(response_id) ON DELETE CASCADE,
+    theme_code    TEXT    NOT NULL REFERENCES theme(theme_code),
+    presence      TEXT    NOT NULL CHECK (presence IN
+                      ('explicit','implicit','not_mentioned','unclear')),
+    confidence    REAL,
+    evidence      TEXT,
+    method        TEXT    NOT NULL,   -- 'rules' | 'llm' | 'human'
+    model_version TEXT    NOT NULL,
+    run_id        INTEGER REFERENCES pipeline_run(run_id),
+    needs_review  INTEGER NOT NULL DEFAULT 0,
+    reviewed_by   TEXT,
+    reviewed_at   TEXT,
+    PRIMARY KEY (response_id, theme_code, model_version)
+);
+
+CREATE INDEX IF NOT EXISTS ix_rt_theme    ON response_theme(theme_code);
+CREATE INDEX IF NOT EXISTS ix_rt_presence ON response_theme(presence);
+
+-- --------------------------------------------------------------------------
+-- Stance: does this person think there IS an advantage? One per response.
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS response_stance (
+    response_id   INTEGER NOT NULL REFERENCES response(response_id) ON DELETE CASCADE,
+    stance        TEXT NOT NULL CHECK (stance IN
+                      ('yes','no','mixed','unclear','no_response')),
+    confidence    REAL,
+    evidence      TEXT,
+    method        TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    run_id        INTEGER REFERENCES pipeline_run(run_id),
+    needs_review  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (response_id, model_version)
+);
+
+-- --------------------------------------------------------------------------
+-- Sentiment: emotional valence. One per response.
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS response_sentiment (
+    response_id   INTEGER NOT NULL REFERENCES response(response_id) ON DELETE CASCADE,
+    sentiment     TEXT NOT NULL CHECK (sentiment IN
+                      ('positive','neutral','negative','mixed')),
+    score         REAL,
+    confidence    REAL,
+    evidence      TEXT,
+    method        TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    run_id        INTEGER REFERENCES pipeline_run(run_id),
+    needs_review  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (response_id, model_version)
+);
+
+-- --------------------------------------------------------------------------
+-- FIELD COVERAGE  <<< the anti-hallucination table >>>
+--
+-- Computed from the data at build time: for every field, in every year, what
+-- fraction is actually populated. The analytics layer consults this BEFORE
+-- answering, so the system can say "campus isn't available for 2017" from
+-- measured fact instead of guessing or quietly returning a biased subset.
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS field_coverage (
+    field_name     TEXT    NOT NULL,
+    survey_year    INTEGER NOT NULL,
+    n_total        INTEGER NOT NULL,
+    n_populated    INTEGER NOT NULL,
+    pct_populated  REAL    NOT NULL,
+    is_usable      INTEGER NOT NULL,   -- against the usability threshold
+    PRIMARY KEY (field_name, survey_year)
+);
+
+-- Declared availability from config/settings.yaml: covers fields that do not
+-- exist at all (e.g. citizenship), which coverage stats alone cannot express.
+CREATE TABLE IF NOT EXISTS field_registry (
+    field_name       TEXT PRIMARY KEY,
+    available        INTEGER NOT NULL,
+    exists_in_source INTEGER NOT NULL,
+    is_derived       INTEGER NOT NULL DEFAULT 0,
+    note             TEXT
+);
+
+-- --------------------------------------------------------------------------
+-- Provenance: which script, which config, which version produced each label.
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS pipeline_run (
+    run_id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    stage         TEXT NOT NULL,       -- 'ingest' | 'classify'
+    started_at    TEXT NOT NULL,
+    finished_at   TEXT,
+    method        TEXT,
+    model_version TEXT,
+    config_hash   TEXT,
+    source_file   TEXT,
+    n_rows_in     INTEGER,
+    n_rows_out    INTEGER,
+    notes         TEXT
+);
+
+-- --------------------------------------------------------------------------
+-- Convenience view: the analysis-ready join used by most queries.
+-- --------------------------------------------------------------------------
+CREATE VIEW IF NOT EXISTS v_response_full AS
+SELECT
+    r.response_id, r.respondent_id, r.survey_id, r.question_id,
+    r.survey_year, r.raw_text, r.clean_text,
+    r.word_count, r.is_blank, r.is_non_answer, r.is_analyzable,
+    r.is_short, r.is_detailed, r.dup_group_n,
+    p.college, p.campus, p.major, p.degree, p.program,
+    p.gender, p.race, p.student_level, p.level_group, p.age_at_graduation,
+    s.stance, s.confidence AS stance_confidence,
+    se.sentiment, se.score AS sentiment_score
+FROM response r
+JOIN respondent p       ON p.respondent_id = r.respondent_id
+LEFT JOIN response_stance    s  ON s.response_id  = r.response_id
+LEFT JOIN response_sentiment se ON se.response_id = r.response_id;
