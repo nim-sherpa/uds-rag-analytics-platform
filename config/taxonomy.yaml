@@ -52,8 +52,13 @@ themes:
       work experience as the advantage. Distinct from co_op_experiential:
       this is the OUTCOME (having experience) rather than the PROGRAM that
       produced it. Many responses carry both.
-    explicit: 'work(ing)?\s+experience|professional\s+experience|industry\s+experience|real[\s\-]world|prior\s+experience|hands[\s\-]on'
-    implicit: '\bexperienced?\b|full[\s\-]?time\s+(work|job|role|position)|on\s+the\s+job'
+    # NOTE on the implicit pattern: a bare \bexperience\b was tried and
+    # removed. It fired inside "co-op experience", which double-counted co-op
+    # as a separate claim about work experience (~4.4k spurious implicit
+    # hits). The implicit cues below each stand on their own without needing
+    # the word "experience" to be about work.
+    explicit: 'work(ing)?\s+experience|professional\s+experience|industry\s+experience|job\s+experience|practical\s+experience|relevant\s+experience|project\s+experience|real[\s\-]world|prior\s+experience|hands[\s\-]on'
+    implicit: '\bexperienced\b|years?\s+of\s+experience|full[\s\-]?time\s+(work|job|role|position)|on\s+the\s+job|graduate\s+with\s+experience'
     exclude: '\bno\s+(work\s+)?experience\b|lack\s+of\s+experience'
     examples:
       - "more work experience than other graduates"

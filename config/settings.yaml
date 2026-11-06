@@ -55,22 +55,54 @@ response_rules:
 # ---------------------------------------------------------------------------
 field_availability:
 
+  # NOTE: these notes are hand-written intent. The MEASURED per-year coverage
+  # lives in the field_coverage table, computed from the data at build time,
+  # and is what the query layer actually enforces. Figures below were
+  # reconciled against it.
   year:            {available: true,  note: "Complete for all 23,286 rows."}
-  response_text:   {available: true,  note: "45 rows blank; flagged, not dropped."}
-  college:         {available: true,  note: "Complete after name normalization."}
-  major:           {available: true,  note: "~1.8% missing, kept as Not Available."}
-  degree:          {available: true,  note: "Complete; 912 rows literally 'Not Available'."}
-  program:         {available: true,  note: "98% missing in 2018 - do not compare 2018 by program."}
-  gender:          {available: true,  note: "Binary M/F only; 1,437 Not Available / Not Reported."}
-  student_level:   {available: true,  note: "100% missing in 2017 - exclude 2017 from UG/Grad splits."}
-  race:            {available: true,  note: "IPEDS categories; 5.3% missing."}
+  response_text:   {available: true,  note: "45 rows blank, 23 non-answers; flagged, not dropped."}
+  college:         {available: true,  note: "Complete in every year after name normalization."}
+  major:           {available: true,  note: "98.2% populated; 15% missing in 2022 only."}
+  program:         {available: true,  note: "Complete in every year. 671 distinct values - needs a roll-up map for meaningful grouping."}
+
+  degree:
+    available: true
+    note: >-
+      96.1% populated. All 912 responses from 2016 carry the literal value
+      'Not Available' - exclude 2016 from degree-level analysis.
+
+  gender:
+    available: true
+    note: >-
+      Binary Male/Female only - no non-binary category exists, so those
+      respondents are not represented. All 1,411 responses from 2017 are
+      'Not Available': EXCLUDE 2017 from gender comparisons. A further 26
+      are 'Not Reported' (respondent declined), kept distinct from missing.
+
+  student_level:
+    available: true
+    note: >-
+      90.0% populated. Unavailable for ALL of 2016 (literal 'Not Available')
+      and ALL of 2017 (blank). EXCLUDE 2016 AND 2017 from undergraduate vs
+      graduate comparisons. Law is kept as its own group, not folded into
+      Graduate.
+
+  race:
+    available: true
+    note: >-
+      IPEDS reporting categories, 94.6% populated overall. 98.3% MISSING IN
+      2018 - exclude 2018 from any race-based comparison. Several years
+      arrive truncated ('Black or African A') and are repaired during
+      normalization.
   campus:
     available: false
     note: >-
-      Missing for 100% of 2017 and 2019 and ~97% of 2021-2022. Overall only
-      37% populated. NOT usable for trend or cross-year comparison. May be
-      reported for single years where coverage is good, with an explicit
-      caveat.
+      38% populated overall, and the gap is structural rather than random:
+      0% usable for every year 2016-2020, ~4% in 2021 and ~1% in 2022, then
+      100% for 2023-2026. (Most of the early years carry the literal string
+      'Not Available' rather than a blank.) NOT usable for any analysis
+      spanning 2016-2022. It IS usable within the 2023-2026 window, where
+      coverage is complete - report it only with the year range stated.
 
   age_at_graduation:
     available: false
@@ -118,7 +150,18 @@ classification:
   # "hybrid" = rules first, LLM only for low-confidence / unclear cases
   method: "rules"
   taxonomy_file: "config/taxonomy.yaml"
-  model_version: "rules-v1.0"
+
+  # HOW SENTIMENT IS DEFINED - a methodological choice that changes the
+  # headline number. CONFIRM THIS WITH UDS.
+  #   "evaluative" (default) - polarity of the judgment about whether NU
+  #       students have an advantage. Valence words decide when present;
+  #       otherwise the respondent's stance supplies the polarity, because
+  #       affirming an advantage is a positive assessment even when stated
+  #       flatly. Matches the client's question as written.
+  #   "tone" - emotional valence of the writing only. A flat "No" counts as
+  #       neutral. Stricter, but yields ~83% neutral on this corpus because
+  #       most respondents write matter-of-factly.
+  sentiment_mode: "evaluative"
   # Confidence at or below which a response is routed to human review.
   review_threshold: 0.50
 

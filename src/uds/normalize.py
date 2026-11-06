@@ -27,6 +27,10 @@ SENTINEL = config.SENTINEL
 # source headers and newlines inside verbatims) to a single space.
 _WS = re.compile(r"\s+")
 
+# Hyphen/dash variants: figure dash, en/em dash, minus sign, non-breaking
+# hyphen, hyphen bullet, horizontal bar - all folded to ASCII "-".
+_DASHES = re.compile(r"[‐-―−⁃﹘﹣－]")
+
 
 def clean_text(value) -> str:
     """Whitespace/unicode-normalized copy of a verbatim, used for MATCHING only.
@@ -47,7 +51,10 @@ def clean_text(value) -> str:
     s = unicodedata.normalize("NFKC", s)
     s = s.replace("’", "'").replace("‘", "'")
     s = s.replace("“", '"').replace("”", '"')
-    s = s.replace("–", "-").replace("—", "-").replace("‑", "-")
+    # Fold EVERY dash variant to ASCII hyphen-minus. This matters: NFKC maps
+    # the non-breaking hyphen U+2011 to U+2010, not to "-", so "co‑op" pasted
+    # from a word processor would otherwise fail to match the co-op pattern.
+    s = _DASHES.sub("-", s)
     return _WS.sub(" ", s).strip()
 
 
