@@ -153,6 +153,20 @@ CREATE TABLE IF NOT EXISTS theme (
     version     TEXT
 );
 
+-- The coding scheme version in force, and whether UDS approved it.
+-- status is computed (src/uds/scheme.py): an approved scheme whose
+-- categories were edited afterwards reports 'draft'.
+CREATE TABLE IF NOT EXISTS coding_scheme (
+    scheme_version TEXT PRIMARY KEY,
+    status         TEXT NOT NULL CHECK (status IN ('approved','draft')),
+    multi_label    INTEGER NOT NULL,
+    approved_by    TEXT,
+    approved_on    TEXT,
+    content_hash   TEXT NOT NULL,
+    status_reason  TEXT NOT NULL,
+    recorded_at    TEXT NOT NULL
+);
+
 -- --------------------------------------------------------------------------
 -- MANY-TO-MANY: one response -> many themes.
 --

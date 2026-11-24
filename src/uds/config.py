@@ -10,6 +10,7 @@ to one spreadsheet.
 from __future__ import annotations
 
 import hashlib
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -49,7 +50,24 @@ def resolve(relative: str) -> Path:
 
 
 def db_path() -> Path:
-    p = resolve(settings()["paths"]["database"])
+    """
+    The analytical database. UDS_DB_PATH overrides it, so demos and tests
+    can run against synthetic data without touching the real database.
+    """
+    p = Path(os.environ["UDS_DB_PATH"]) if os.environ.get("UDS_DB_PATH") \
+        else resolve(settings()["paths"]["database"])
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def review_db_path() -> Path:
+    """
+    Human labels live in their OWN database, separate from uds.db, because
+    uds.db is rebuilt from scratch and human labels can't be regenerated.
+    UDS_REVIEW_DB_PATH overrides it (demos/tests).
+    """
+    p = Path(os.environ["UDS_REVIEW_DB_PATH"]) if os.environ.get("UDS_REVIEW_DB_PATH") \
+        else resolve(settings()["review"]["database"])
     p.parent.mkdir(parents=True, exist_ok=True)
     return p
 

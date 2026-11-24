@@ -158,14 +158,46 @@ While you're labeling in Phase 3, I'll keep building the parts that don't
 depend on it (VADER/transformer setup, analytics layer), so the labeling
 week doesn't stall the project.
 
-## What I'll build so you can do this
-A small **labeling app** (Streamlit, local) ready at the start of Phase 3,
-before the full dashboard:
-- Sign in by name; it shows only your assigned responses.
-- One response per screen; buttons for each label; keyboard shortcuts.
-- Two modes: **blind** (test set, model labels hidden) and **quick check**
-  (tuning set, model labels pre-filled). Blind items are served first.
-- Progress bar; you can stop and resume.
-- Saves to the local database (`reference_label`) by response ID.
-- An "export my labels" option that writes **IDs and labels only, no text**,
-  if your teammate labels on another authorized machine.
+## The labeling app (built in Phase 3)
+
+**Start it** (on the authorized machine, from the project folder):
+
+```bash
+streamlit run app/labeling.py
+```
+
+It opens at http://localhost:8501 and only accepts connections from this
+computer. Streamlit's usage statistics are switched off.
+
+**First time only:** put your names in `config/settings.yaml` under
+`review: annotators:` (A and B). The stored keys stay `A` / `B`.
+
+**What you'll see**
+- Pick who's labeling in the sidebar. Your queue is 330 responses: 30
+  calibration → 150 test (blind) → 150 tuning (pre-filled). Blind items
+  always come first, and the tuning set never shows until your blind items
+  are done.
+- One response per screen: stance → categories (hover ⓘ for the
+  definition) → overall sentiment → per-category sentiment (only for
+  responses of 11+ words). Saved labels can be changed with **← Previous**.
+- Labels save to `data/review/review.db` as you go. That database is
+  separate from `uds.db`, so rebuilding the analytical database never
+  erases your work.
+- **Calibration review** opens once you've both finished the 30
+  calibration items: it shows your agreement and the items where you
+  differed, and lets you record agreed edge-case notes.
+- **Adjudicate** opens once you've both finished the 100 shared test items.
+  Only fields you both agreed on are pre-selected.
+- **Progress & agreement** shows Cohen's κ for stance, sentiment and each
+  category.
+- **Export / import:** if your teammate labels on another authorized
+  machine, they export their labels (IDs and labels only, no response
+  text) and you import the file. Both machines need the same source file;
+  the sample is drawn with a fixed seed, so it comes out identical.
+
+**Try it safely first:** `python scripts/make_demo_data.py demo` builds a
+synthetic demo (made-up responses), then:
+
+```bash
+UDS_DB_PATH=demo/uds.db UDS_REVIEW_DB_PATH=demo/review.db streamlit run app/labeling.py
+```

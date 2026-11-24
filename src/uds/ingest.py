@@ -27,13 +27,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 from collections import Counter
 from pathlib import Path
 
 import pandas as pd
 
-from . import config, dataset, db, normalize, pii, sources, validate
+from . import config, dataset, db, normalize, pii, scheme, sources, validate
 from .normalize import SENTINEL
 
 # A field is treated as usable for a given year at or above this coverage.
@@ -110,7 +111,9 @@ def prepare(dataset_config: str | Path | None = None
 
 def write_report(report: validate.ValidationReport) -> Path:
     """Save the report (Markdown + JSON) to the local reports folder."""
-    out_dir = config.resolve(config.settings()["paths"]["local_reports_dir"])
+    # UDS_REPORTS_DIR lets demos/tests keep their reports out of data/.
+    out_dir = Path(os.environ["UDS_REPORTS_DIR"]) if os.environ.get("UDS_REPORTS_DIR") \
+        else config.resolve(config.settings()["paths"]["local_reports_dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
     md = out_dir / f"validation_{report.dataset_id}.md"
     md.write_text(report.to_markdown(), encoding="utf-8")
@@ -180,6 +183,14 @@ def build(dataset_config: str | Path | None = None, verbose: bool = True) -> dic
         "INSERT OR REPLACE INTO theme (theme_code,label,definition,version) VALUES (?,?,?,?)",
         [(t["code"], t["label"], normalize.clean_text(t.get("definition", "")),
           tax.get("version", "1.0")) for t in tax["themes"]],
+    )
+    sch = scheme.status(tax)
+    conn.execute(
+        """INSERT OR REPLACE INTO coding_scheme (scheme_version, status,
+               multi_label, approved_by, approved_on, content_hash,
+               status_reason, recorded_at) VALUES (?,?,?,?,?,?,?,?)""",
+        (sch.version, sch.status, int(sch.multi_label), sch.approved_by,
+         sch.approved_on, sch.content_hash, sch.reason, db.now_iso()),
     )
 
     # --- respondents --------------------------------------------------------

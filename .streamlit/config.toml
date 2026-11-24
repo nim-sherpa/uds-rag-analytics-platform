@@ -1,0 +1,9 @@
+# Local-only settings for the Streamlit apps.
+[server]
+# Only this computer can open the app; other machines on the network can't.
+address = "localhost"
+headless = true
+
+[browser]
+# Don't send Streamlit usage statistics anywhere.
+gatherUsageStats = false

@@ -149,6 +149,23 @@ The source workbook has 12 columns in a single sheet. This is where each one goe
 | `pii_type` | TEXT | no | PK | `email` / `url` / `ssn` / `phone` / `id_number` / `social_handle` / `person_name`. |
 | `n_matches` | INTEGER | no |  | How many matches of that type. The matched text itself is never stored. |
 
+### `coding_scheme`
+
+*The coding scheme version in force and whether UDS approved it.*
+
+**Rows:** 1
+
+| Column | Type | Null | Key | Description |
+|---|---|---|---|---|
+| `scheme_version` | TEXT | no | PK | Version of the coding scheme (categories + stance and sentiment values). |
+| `status` | TEXT | no |  | `approved` or `draft`. Computed: an approved scheme whose categories were edited afterwards reports `draft`. |
+| `multi_label` | INTEGER | no |  | 1 = a response may carry several categories (approved by UDS). |
+| `approved_by` | TEXT | yes |  | Who approved it. |
+| `approved_on` | TEXT | yes |  | Approval date. |
+| `content_hash` | TEXT | no |  | Fingerprint of codes, labels and definitions. |
+| `status_reason` | TEXT | no |  | Plain-English explanation of the status. |
+| `recorded_at` | TEXT | no |  | When this build recorded it. |
+
 ### `theme`
 
 *The theme taxonomy, loaded from `config/taxonomy.yaml`.*

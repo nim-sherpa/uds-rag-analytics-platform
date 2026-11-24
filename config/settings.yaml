@@ -185,3 +185,35 @@ classification:
     # NDA. Sending them to any external API requires written approval from
     # UDS / the Office of the Provost. Do not set enabled: true without it.
     approval_on_file: false
+
+# ---------------------------------------------------------------------------
+# HUMAN REVIEW: reference set for measuring label accuracy
+# (see docs/06_human_review_guide.md)
+# ---------------------------------------------------------------------------
+review:
+  # Kept OUTSIDE uds.db: rebuilding the analytical database must never
+  # erase human labels. Keyed by respondent ID + question ID.
+  database: "data/review/review.db"
+  # Display names. Change them to your names; the stored keys stay A / B.
+  annotators:
+    A: "Annotator A"
+    B: "Annotator B"
+  sample:
+    seed: 20261123              # fixed, so the same sample is drawn every time
+    calibration: 30             # both label; NOT used in accuracy numbers
+    test_overlap: 100           # both label, blind -> agreement (Cohen's kappa)
+    test_solo_each: 50          # each labels alone, blind
+    tuning_each: 150            # each labels alone, model labels pre-filled
+    # Share of each set drawn from responses the rules tag with a rare
+    # category, so rare categories have enough examples to measure.
+    # Sampling weights correct for this when reporting overall accuracy.
+    rare_share: 0.20
+    rare_themes:
+      - alumni_network
+      - global_international
+      - disadvantage_mentioned
+      - skills_technical
+      - skills_professional_soft
+      - maturity_independence
+  # Per-category sentiment is asked only for responses at least this long.
+  aspect_min_words: 11

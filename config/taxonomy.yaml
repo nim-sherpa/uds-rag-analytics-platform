@@ -27,6 +27,21 @@
 version: "1.0"
 question_id: "Q_ADVANTAGE"
 
+# ---------------------------------------------------------------------------
+# APPROVAL RECORD (see src/uds/scheme.py)
+# approved_content_hash fingerprints the codes, labels and definitions below
+# (plus the stance and sentiment value sets) as UDS approved them. Editing
+# any of those makes the scheme report itself as a DRAFT until a new version
+# is approved. Editing detection patterns does not.
+# ---------------------------------------------------------------------------
+scheme:
+  version: "1.0"
+  status: approved
+  multi_label: true             # a response may carry several categories
+  approved_by: "UDS (confirmed by project lead)"
+  approved_on: "2026-11-23"
+  approved_content_hash: "cde629adbe74d0dd"
+
 themes:
 
   - code: co_op_experiential
@@ -73,7 +88,7 @@ themes:
     implicit: 'better\s+prepared|prepared\s+for|ready\s+for\s+(work|the\s+workforce)|competitive\s+(in|candidate)|marketable'
     exclude: ''
     examples:
-      - "Easier to find a job after graduation"
+      - "Graduates land jobs more easily"
 
   - code: networking_connections
     label: "Networking / Industry Connections"

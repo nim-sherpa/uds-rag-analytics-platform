@@ -116,6 +116,8 @@ Place the source workbook at `data/raw/UDS_Project_Clean.xlsx` (see
 python scripts/run_build.py --validate-only   # check the file, write nothing
 python scripts/run_build.py                   # build the database
 python scripts/run_classify.py                # label stance, themes, sentiment
+python scripts/run_sample.py                  # draw the human reference sample
+streamlit run app/labeling.py                 # label it (local only)
 python -m pytest tests/ -q
 ```
 
@@ -162,8 +164,15 @@ src/uds/
   ingest.py            Phase 2 pipeline
   db.py                SQLite access
   classify/            Phase 3 theme/stance/sentiment classification
+  scheme.py            coding scheme version + approval check
+  review/              reference sampling + label storage
+  evaluation/          agreement and accuracy metrics
+app/
+  labeling.py          Streamlit app for the human reference set
 scripts/
   run_build.py         validate + build the database
+  run_sample.py        draw the reference sample (data/review/review.db)
+  make_demo_data.py    synthetic demo environment for safe testing
   run_classify.py      label every response
   run_export.py        local Excel export (stays in data/)
 docs/
@@ -228,6 +237,6 @@ substitute a proxy and it does not estimate.
 |---|---|
 | 1 — Data readiness audit | Complete — see `docs/01_data_readiness_report.md` |
 | 2 — Preprocessing + data model | Complete — `scripts/run_build.py` (dataset configs, CSV/Excel, validation, PII scan) |
-| 3 — Theme & sentiment analytics | In progress |
+| 3 — Theme & sentiment analytics | In progress: approved scheme v1 recorded, reference sample drawn, labeling app built (`app/labeling.py`) |
 | 4 — Retrieval + routing layer | Not started |
 | 5 — Conversational interface | Not started |

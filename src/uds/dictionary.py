@@ -147,6 +147,16 @@ DESCRIPTIONS: dict[str, dict[str, str]] = {
         "run_id": "Provenance link.",
         "needs_review": "1 = low confidence.",
     },
+    "coding_scheme": {
+        "scheme_version": "Version of the coding scheme (categories + stance and sentiment values).",
+        "status": "`approved` or `draft`. Computed: an approved scheme whose categories were edited afterwards reports `draft`.",
+        "multi_label": "1 = a response may carry several categories (approved by UDS).",
+        "approved_by": "Who approved it.",
+        "approved_on": "Approval date.",
+        "content_hash": "Fingerprint of codes, labels and definitions.",
+        "status_reason": "Plain-English explanation of the status.",
+        "recorded_at": "When this build recorded it.",
+    },
     "dataset": {
         "dataset_id": "Key from the dataset config (`config/datasets/*.yaml`).",
         "survey_id": "Parent survey.",
@@ -223,6 +233,7 @@ TABLE_PURPOSE = {
     "field_registry": "**Anti-hallucination.** Declared availability, "
                       "including fields that do not exist at all.",
     "pipeline_run": "Provenance for every ingest and classification run.",
+    "coding_scheme": "The coding scheme version in force and whether UDS approved it.",
     "dataset": "One row per ingested file: source fingerprint, column mapping "
                "and validation result.",
     "pii_flag": "Responses that **may** contain personal details, by type "
@@ -321,7 +332,7 @@ def generate(verbose: bool = True) -> str:
     tables = [r["name"] for r in conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' "
         "AND name NOT LIKE 'sqlite_%' ORDER BY name")]
-    order = ["survey", "dataset", "question", "respondent", "response", "pii_flag", "theme",
+    order = ["survey", "dataset", "question", "respondent", "response", "pii_flag", "coding_scheme", "theme",
              "response_theme", "response_stance", "response_sentiment",
              "field_coverage", "field_registry", "pipeline_run"]
     tables = [t for t in order if t in tables] + \
