@@ -48,6 +48,9 @@ response_rules:
   short_max_words: 3
   detailed_min_words: 11      # median of the corpus; see readiness report
   # Strings that are present but carry no analyzable content.
+  # DECISION (project lead, 2026-11-23): "none"/"nil", "idk" and number-only
+  # answers like "100%" stay NON-ANSWERS, not stance "no"/"unclear"/"yes".
+  # Reversible: remove a token here and rebuild + reclassify.
   non_answer_tokens:
     ["n/a", "na", "n.a.", "none", "none.", "nil", "null", "idk",
      "no comment", "no answer", "-", ".", "..", "...", "?", "x"]
