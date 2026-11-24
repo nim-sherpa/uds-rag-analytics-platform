@@ -27,6 +27,24 @@ CREATE TABLE IF NOT EXISTS survey (
     year_max      INTEGER
 );
 
+-- One row per ingested source file: where it came from, how its columns were
+-- mapped, and what validation found. Lets every response be traced back to
+-- the exact file (by SHA-256) and config that produced it.
+CREATE TABLE IF NOT EXISTS dataset (
+    dataset_id        TEXT PRIMARY KEY,
+    survey_id         TEXT NOT NULL REFERENCES survey(survey_id),
+    source_file       TEXT NOT NULL,
+    source_sha256     TEXT NOT NULL,
+    source_format     TEXT NOT NULL,     -- xlsx | csv
+    config_path       TEXT NOT NULL,
+    column_mapping    TEXT NOT NULL,     -- JSON: canonical field -> header
+    n_rows            INTEGER NOT NULL,
+    ingested_at       TEXT NOT NULL,
+    validation_status TEXT NOT NULL CHECK (validation_status IN
+                          ('passed','passed_with_warnings')),
+    validation_report TEXT NOT NULL      -- JSON; counts and row numbers only
+);
+
 CREATE TABLE IF NOT EXISTS question (
     question_id   TEXT PRIMARY KEY,
     survey_id     TEXT NOT NULL REFERENCES survey(survey_id),
@@ -44,8 +62,11 @@ CREATE TABLE IF NOT EXISTS question (
 -- reportable category rather than a silent gap.
 -- --------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS respondent (
-    respondent_id     TEXT PRIMARY KEY,   -- = Dummy ID from source
+    respondent_id     TEXT PRIMARY KEY,   -- source ID, or generated (see below)
     survey_year       INTEGER NOT NULL,
+    -- 1 when the source had no ID for this row and a stable one was
+    -- generated from the row's content (prefix "G-").
+    id_is_generated   INTEGER NOT NULL DEFAULT 0,
 
     college           TEXT NOT NULL DEFAULT 'Not Available',
     college_raw       TEXT,
@@ -81,6 +102,8 @@ CREATE TABLE IF NOT EXISTS response (
     survey_id     TEXT NOT NULL REFERENCES survey(survey_id),
     question_id   TEXT NOT NULL REFERENCES question(question_id),
     survey_year   INTEGER NOT NULL,
+    dataset_id    TEXT REFERENCES dataset(dataset_id),
+    source_row    INTEGER,            -- row number in the source file (header = 1)
 
     raw_text      TEXT,
     clean_text    TEXT,
@@ -107,6 +130,18 @@ CREATE TABLE IF NOT EXISTS response (
 CREATE INDEX IF NOT EXISTS ix_response_year ON response(survey_year);
 CREATE INDEX IF NOT EXISTS ix_response_q    ON response(question_id);
 CREATE INDEX IF NOT EXISTS ix_response_anz  ON response(is_analyzable);
+
+-- --------------------------------------------------------------------------
+-- Possible personal details in a response (see src/uds/pii.py).
+-- Stores only the TYPE and how many matches - never the matched text.
+-- The response itself is not altered; scrubbing is applied to copies.
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS pii_flag (
+    response_id   INTEGER NOT NULL REFERENCES response(response_id) ON DELETE CASCADE,
+    pii_type      TEXT    NOT NULL,   -- email | url | ssn | phone | id_number | social_handle | person_name
+    n_matches     INTEGER NOT NULL,
+    PRIMARY KEY (response_id, pii_type)
+);
 
 -- --------------------------------------------------------------------------
 -- Theme taxonomy, loaded from config/taxonomy.yaml.

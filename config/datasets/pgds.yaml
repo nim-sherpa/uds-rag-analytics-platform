@@ -1,0 +1,62 @@
+# ---------------------------------------------------------------------------
+# DATASET CONFIG: Post-Graduation Destination Survey (PGDS)
+#
+# One file like this per survey export. It tells the ingest pipeline WHERE the
+# file is and WHICH column means what, so a new survey (or the same survey
+# exported with different headers) needs a new YAML file, not a code change.
+#
+# Column references:
+#   column:        exact header name
+#   column_prefix: header STARTS WITH this text (whitespace/case-insensitive).
+#                  Useful when the header is a long question with irregular
+#                  spacing.
+#
+# Canonical metadata fields are the columns of the `respondent` table:
+#   college, campus, major, degree, program, gender, race, student_level,
+#   age_at_graduation
+# normalize:
+#   mapped      - through the curated map in config/normalization.yaml
+#                 (unrecognized values -> "Not Available" and are reported)
+#   passthrough - whitespace-normalized, otherwise kept as supplied
+#   age         - integer 15-100, else NULL
+# ---------------------------------------------------------------------------
+
+dataset_id: pgds_2016_2026
+
+survey:
+  survey_id: "PGDS"
+  survey_name: "Post-Graduation Destination Survey"
+
+source:
+  path: "data/raw/UDS_Project_Clean.xlsx"
+  format: auto          # auto (from extension) | xlsx | csv
+  sheet: "Sheet1"       # Excel only
+  encoding: "utf-8-sig" # CSV only
+
+columns:
+  # Respondent identifier. If the column is absent, or a cell is empty,
+  # a stable ID is generated from the row's content (see ingest docs).
+  response_id: {column: "Dummy ID"}
+  # Survey period. Any value containing a 4-digit year works ("2021",
+  # "2021-05-14", "Spring 2021").
+  survey_year: {column: "Year"}
+
+# Open-ended questions. Each becomes its own row in the `question` table and
+# each respondent gets one `response` row per question.
+questions:
+  - question_id: "Q_ADVANTAGE"
+    column_prefix: "Do you feel Northeastern students have any advantages"
+    text: >-
+      Do you feel Northeastern students have any advantages over
+      non-Northeastern peers? Please explain.
+
+metadata:
+  college:           {column: "COLLEGE_DESC",             normalize: mapped}
+  campus:            {column: "CAMPUS_DESC",              normalize: mapped}
+  race:              {column: "IPEDS_RACE_NAME",          normalize: mapped}
+  gender:            {column: "GENDER_DESC",              normalize: mapped}
+  student_level:     {column: "STUDENT_LEVEL_DESC",       normalize: mapped}
+  major:             {column: "MAJOR_DESC",               normalize: passthrough}
+  degree:            {column: "DEGREE_DESC",              normalize: passthrough}
+  program:           {column: "PROGRAM_DESC",             normalize: passthrough}
+  age_at_graduation: {column: "APPROX_AGE_AT_GRADUATION", normalize: age}

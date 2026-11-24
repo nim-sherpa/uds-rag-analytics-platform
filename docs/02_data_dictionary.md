@@ -1,7 +1,7 @@
 # Phase 1 — Data Dictionary
 
 **Survey:** Post-Graduation Destination Survey (2016–2026)  
-**Generated:** 2026-11-05 (regenerate with `python scripts/run_dictionary.py`)  
+**Generated:** 2026-11-23 (regenerate with `python scripts/run_dictionary.py`)  
 **Database:** `data/processed/uds.db`
 
 > Generated from the live schema, so it cannot drift from the database. Contains structure and category names only — no student verbatims.
@@ -51,6 +51,26 @@ The source workbook has 12 columns in a single sheet. This is where each one goe
 | `year_min` | INTEGER | yes |  | Earliest survey year present. |
 | `year_max` | INTEGER | yes |  | Latest survey year present. |
 
+### `dataset`
+
+*One row per ingested file: source fingerprint, column mapping and validation result.*
+
+**Rows:** 1
+
+| Column | Type | Null | Key | Description |
+|---|---|---|---|---|
+| `dataset_id` | TEXT | no | PK | Key from the dataset config (`config/datasets/*.yaml`). |
+| `survey_id` | TEXT | no |  | Parent survey. |
+| `source_file` | TEXT | no |  | Path of the file that was ingested. |
+| `source_sha256` | TEXT | no |  | Fingerprint of the exact file, so a build can be traced to its input. |
+| `source_format` | TEXT | no |  | `xlsx` or `csv`. |
+| `config_path` | TEXT | no |  | Dataset config used. |
+| `column_mapping` | TEXT | no |  | JSON: which source column fed each field. |
+| `n_rows` | INTEGER | no |  | Data rows read (completely empty rows excluded). |
+| `ingested_at` | TEXT | no |  | UTC time of the build. |
+| `validation_status` | TEXT | no |  | `passed` / `passed_with_warnings`. A failed validation never reaches the database. |
+| `validation_report` | TEXT | no |  | JSON validation report — counts, column names and row numbers only, no response text. |
+
 ### `question`
 
 *One row per question within a survey.*
@@ -72,8 +92,9 @@ The source workbook has 12 columns in a single sheet. This is where each one goe
 
 | Column | Type | Null | Key | Description |
 |---|---|---|---|---|
-| `respondent_id` | TEXT | no | PK | De-identified respondent key — the `Dummy ID` from the source workbook. No direct identifiers exist anywhere in this database. |
+| `respondent_id` | TEXT | no | PK | De-identified respondent key — the `Dummy ID` from the source workbook, or a generated `G-…` ID when the source has none. No direct identifiers exist anywhere in this database. |
 | `survey_year` | INTEGER | no |  | Survey year (2016–2026). |
+| `id_is_generated` | INTEGER | no |  | 1 = the source had no ID for this row, so a stable one was generated from the row's content. |
 | `college` | TEXT | no |  | Normalized college name, reconciled across years. |
 | `college_raw` | TEXT | yes |  | College exactly as it appeared in the source, kept so every normalization decision is auditable. |
 | `campus` | TEXT | no |  | Normalized campus. Unavailable for 2016–2022. |
@@ -101,18 +122,32 @@ The source workbook has 12 columns in a single sheet. This is where each one goe
 | `survey_id` | TEXT | no |  | Parent survey. |
 | `question_id` | TEXT | no |  | Which question. |
 | `survey_year` | INTEGER | no |  | Denormalized for query convenience. |
-| `raw_text` | TEXT | yes |  | **The verbatim exactly as supplied.** Never edited. This is the evidence of record and what gets quoted. NULL when blank. |
+| `dataset_id` | TEXT | yes |  | Which ingested file this came from (see `dataset`). |
+| `source_row` | INTEGER | yes |  | Row number in the source file (header = row 1), so any answer can be found in the original export. |
+| `raw_text` | TEXT | yes |  | **The verbatim exactly as supplied.** Never edited. This is the evidence of record and what gets quoted. NULL when blank. Read with automatic missing-value detection off, so an answer like “None” is kept as typed. |
 | `clean_text` | TEXT | yes |  | Whitespace- and unicode-normalized copy used for pattern matching only. |
 | `word_count` | INTEGER | no |  | Words in `clean_text`. |
 | `char_count` | INTEGER | no |  | Characters in `clean_text`. |
-| `is_blank` | INTEGER | no |  | 1 = no text at all (45 rows). Retained, not deleted. |
-| `is_non_answer` | INTEGER | no |  | 1 = text present but carries no content — “n/a”, “idk”, punctuation only (23 rows). |
+| `is_blank` | INTEGER | no |  | 1 = no text at all. Retained, not deleted. |
+| `is_non_answer` | INTEGER | no |  | 1 = text present but carries no content — “none”, “n/a”, “idk”, punctuation only. |
 | `is_analyzable` | INTEGER | no |  | 1 = neither blank nor a non-answer. **Standard denominator for theme percentages.** |
 | `is_short` | INTEGER | no |  | 1 = ≤3 words. ~24% of analyzable responses. |
 | `is_detailed` | INTEGER | no |  | 1 = ≥11 words (the corpus median). |
 | `text_hash` | TEXT | yes |  | Case- and punctuation-insensitive fingerprint, for duplicate detection only. |
 | `dup_group_n` | INTEGER | no |  | How many responses share this exact text. |
 | `is_dup_repeat` | INTEGER | no |  | 1 = a later occurrence of text seen earlier. **Flag only — duplicates are never deleted**, because they are overwhelmingly different people giving the same short answer. |
+
+### `pii_flag`
+
+*Responses that **may** contain personal details, by type only. Pattern-based; a review aid, not proof. The response text is never altered.*
+
+**Rows:** 12
+
+| Column | Type | Null | Key | Description |
+|---|---|---|---|---|
+| `response_id` | INTEGER | no | PK | Response that may contain personal details. |
+| `pii_type` | TEXT | no | PK | `email` / `url` / `ssn` / `phone` / `id_number` / `social_handle` / `person_name`. |
+| `n_matches` | INTEGER | no |  | How many matches of that type. The matched text itself is never stored. |
 
 ### `theme`
 
@@ -225,7 +260,7 @@ The source workbook has 12 columns in a single sheet. This is where each one goe
 | `finished_at` | TEXT | yes |  | UTC finish. |
 | `method` | TEXT | yes |  | Method used. |
 | `model_version` | TEXT | yes |  | Version produced. |
-| `config_hash` | TEXT | yes |  | Fingerprint of all three config files, so you can always tell whether two label sets were produced under the same rules. |
+| `config_hash` | TEXT | yes |  | Fingerprint of the config files (including the dataset config), so you can always tell whether two label sets were produced under the same rules. |
 | `source_file` | TEXT | yes |  | Input file. |
 | `n_rows_in` | INTEGER | yes |  | Rows read. |
 | `n_rows_out` | INTEGER | yes |  | Rows written. |

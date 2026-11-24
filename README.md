@@ -113,12 +113,33 @@ Place the source workbook at `data/raw/UDS_Project_Clean.xlsx` (see
 [`data/README.md`](data/README.md)), then:
 
 ```bash
-python scripts/run_build.py
+python scripts/run_build.py --validate-only   # check the file, write nothing
+python scripts/run_build.py                   # build the database
+python scripts/run_classify.py                # label stance, themes, sentiment
+python -m pytest tests/ -q
 ```
 
 This rebuilds `data/processed/uds.db` from scratch. Safe to re-run — the
 database is a derived artifact, fully reproducible from `data/raw` + `config/`.
-The source workbook is opened **read-only and never modified**.
+The source file is opened **read-only and never modified**.
+
+### Loading a different survey file
+
+Which file is read, and which column means what, lives in a **dataset
+config** (`config/datasets/pgds.yaml` for the current survey), not in code.
+For a new export (Excel or CSV), copy that file, change the path and column
+names, and run:
+
+```bash
+python scripts/run_build.py config/datasets/<your_file>.yaml --validate-only
+```
+
+Validation stops the build on problems that would corrupt the data (a
+required column missing, rows with no year, duplicate respondent IDs) and
+warns about the rest (unmapped category values, low coverage, possible
+personal details). The report is saved to `data/processed/reports/` and
+contains counts and row numbers only, never response text. Rows without a
+respondent ID get a stable generated ID (`G-…`) based on their content.
 
 ---
 
@@ -127,17 +148,24 @@ The source workbook is opened **read-only and never modified**.
 ```
 config/
   settings.yaml        paths, thresholds, FIELD AVAILABILITY CONTRACT
+  datasets/pgds.yaml   source file + column mapping for this survey
   normalization.yaml   cross-year name reconciliation maps
   taxonomy.yaml        theme definitions, stance and sentiment rules
 src/uds/
   schema.sql           the analytical data model
   config.py            config loading + fingerprinting
+  dataset.py           dataset config loading and checks
+  sources.py           reading Excel/CSV without losing text
+  validate.py          pre-flight validation report
+  pii.py               personal-details scan and scrub
   normalize.py         text and field normalization
   ingest.py            Phase 2 pipeline
   db.py                SQLite access
   classify/            Phase 3 theme/stance/sentiment classification
 scripts/
-  run_build.py         build the database
+  run_build.py         validate + build the database
+  run_classify.py      label every response
+  run_export.py        local Excel export (stays in data/)
 docs/
   01_data_readiness_report.md
   02_data_dictionary.md
@@ -184,6 +212,10 @@ substitute a proxy and it does not estimate.
   output — they are derived from the verbatims and can leak their content.
 - Example quotes in `config/taxonomy.yaml` are **hand-written paraphrases**,
   not real student responses.
+- Each build scans responses for **possible personal details** (emails,
+  phone numbers, ID-like numbers, titled names) and records them by response
+  ID and type in `pii_flag`. The text is not changed; `pii.scrub()` produces
+  a redacted copy for anything that must leave the machine.
 - LLM-based classification is **off by default**. Sending verbatims to an
   external API requires written approval from UDS; see `classification.llm`
   in `config/settings.yaml`.
@@ -195,7 +227,7 @@ substitute a proxy and it does not estimate.
 | Phase | State |
 |---|---|
 | 1 — Data readiness audit | Complete — see `docs/01_data_readiness_report.md` |
-| 2 — Preprocessing + data model | Complete — `scripts/run_build.py` |
+| 2 — Preprocessing + data model | Complete — `scripts/run_build.py` (dataset configs, CSV/Excel, validation, PII scan) |
 | 3 — Theme & sentiment analytics | In progress |
 | 4 — Retrieval + routing layer | Not started |
 | 5 — Conversational interface | Not started |

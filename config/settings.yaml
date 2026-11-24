@@ -10,25 +10,34 @@ project:
   # 2026 is INCLUDED (confirmed by the client).
   years_expected: [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
 
+# Which dataset config the build uses. Source file path, column mapping and
+# question text live there, not here, so each survey export gets its own file.
+active_dataset: "config/datasets/pgds.yaml"
+
 paths:
-  raw_workbook: "data/raw/UDS_Project_Clean.xlsx"
-  raw_sheet: "Sheet1"
   database: "data/processed/uds.db"
   interim_dir: "data/interim"
   reports_dir: "docs"
+  # Local-only reports that may reference response IDs (never text).
+  local_reports_dir: "data/processed/reports"
 
-source_columns:
-  response_id: "Dummy ID"
-  year: "Year"
-  # Matched by prefix because the header contains the full question text
-  # plus irregular internal whitespace.
-  response_text_prefix: "Do you feel Northeastern students have any advantages"
+# ---------------------------------------------------------------------------
+# INGEST VALIDATION
+# ---------------------------------------------------------------------------
+validation:
+  # Warn when a mapped metadata column is less populated than this overall.
+  low_coverage_warn_pct: 50.0
+  # Rows with no parseable year always stop the build: they can't be placed
+  # in a survey period, and silently dropping them would lose responses.
 
-question:
-  question_id: "Q_ADVANTAGE"
-  text: >-
-    Do you feel Northeastern students have any advantages over
-    non-Northeastern peers? Please explain.
+# ---------------------------------------------------------------------------
+# PERSONAL-DETAILS (PII) SCAN
+# Flags responses that may contain identifying details. Flags are stored by
+# response ID and type only - never the matched text. The original response
+# is NOT altered; scrubbing happens only on copies sent outside this machine.
+# ---------------------------------------------------------------------------
+pii:
+  enabled: true
 
 # ---------------------------------------------------------------------------
 # RESPONSE CLASSIFICATION THRESHOLDS
@@ -60,7 +69,7 @@ field_availability:
   # and is what the query layer actually enforces. Figures below were
   # reconciled against it.
   year:            {available: true,  note: "Complete for all 23,286 rows."}
-  response_text:   {available: true,  note: "45 rows blank, 23 non-answers; flagged, not dropped."}
+  response_text:   {available: true,  note: "No blank cells; 68 non-answers ('None', 'idk', 'n/a'...); flagged, not dropped."}
   college:         {available: true,  note: "Complete in every year after name normalization."}
   major:           {available: true,  note: "98.2% populated; 15% missing in 2022 only."}
   program:         {available: true,  note: "Complete in every year. 671 distinct values - needs a roll-up map for meaningful grouping."}

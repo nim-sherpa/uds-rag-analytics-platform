@@ -54,13 +54,25 @@ def db_path() -> Path:
     return p
 
 
+def active_dataset_path() -> Path:
+    """The dataset config the build uses (settings.yaml -> active_dataset)."""
+    return resolve(settings()["active_dataset"])
+
+
+@lru_cache(maxsize=None)
+def dataset_config(path: str | None = None) -> dict[str, Any]:
+    """Raw YAML of a dataset config; defaults to the active one."""
+    return _load_yaml(Path(path) if path else active_dataset_path())
+
+
 def raw_workbook_path() -> Path:
-    return resolve(settings()["paths"]["raw_workbook"])
+    """Source file of the active dataset (kept for existing callers)."""
+    return resolve(dataset_config()["source"]["path"])
 
 
 def config_hash() -> str:
     """
-    Fingerprint of all three config files.
+    Fingerprint of the config files, including the active dataset config.
 
     Stored with every pipeline run so you can always tell whether two sets of
     labels were produced under the same rules.
@@ -70,6 +82,9 @@ def config_hash() -> str:
         path = CONFIG_DIR / name
         if path.exists():
             h.update(path.read_bytes())
+    ds = active_dataset_path()
+    if ds.exists():
+        h.update(ds.read_bytes())
     return h.hexdigest()[:16]
 
 

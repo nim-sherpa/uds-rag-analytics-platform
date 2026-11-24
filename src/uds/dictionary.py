@@ -32,9 +32,12 @@ DESCRIPTIONS: dict[str, dict[str, str]] = {
     },
     "respondent": {
         "respondent_id": "De-identified respondent key — the `Dummy ID` from "
-                         "the source workbook. No direct identifiers exist "
+                         "the source workbook, or a generated `G-…` ID when "
+                         "the source has none. No direct identifiers exist "
                          "anywhere in this database.",
         "survey_year": "Survey year (2016–2026).",
+        "id_is_generated": "1 = the source had no ID for this row, so a stable "
+                           "one was generated from the row's content.",
         "college": "Normalized college name, reconciled across years.",
         "college_raw": "College exactly as it appeared in the source, kept "
                        "so every normalization decision is auditable.",
@@ -62,16 +65,20 @@ DESCRIPTIONS: dict[str, dict[str, str]] = {
         "survey_id": "Parent survey.",
         "question_id": "Which question.",
         "survey_year": "Denormalized for query convenience.",
+        "dataset_id": "Which ingested file this came from (see `dataset`).",
+        "source_row": "Row number in the source file (header = row 1), so any "
+                      "answer can be found in the original export.",
         "raw_text": "**The verbatim exactly as supplied.** Never edited. "
                     "This is the evidence of record and what gets quoted. "
-                    "NULL when blank.",
+                    "NULL when blank. Read with automatic missing-value "
+                    "detection off, so an answer like “None” is kept as typed.",
         "clean_text": "Whitespace- and unicode-normalized copy used for "
                       "pattern matching only.",
         "word_count": "Words in `clean_text`.",
         "char_count": "Characters in `clean_text`.",
-        "is_blank": "1 = no text at all (45 rows). Retained, not deleted.",
-        "is_non_answer": "1 = text present but carries no content — “n/a”, "
-                         "“idk”, punctuation only (23 rows).",
+        "is_blank": "1 = no text at all. Retained, not deleted.",
+        "is_non_answer": "1 = text present but carries no content — “none”, "
+                         "“n/a”, “idk”, punctuation only.",
         "is_analyzable": "1 = neither blank nor a non-answer. **Standard "
                          "denominator for theme percentages.**",
         "is_short": "1 = ≤3 words. ~24% of analyzable responses.",
@@ -140,6 +147,29 @@ DESCRIPTIONS: dict[str, dict[str, str]] = {
         "run_id": "Provenance link.",
         "needs_review": "1 = low confidence.",
     },
+    "dataset": {
+        "dataset_id": "Key from the dataset config (`config/datasets/*.yaml`).",
+        "survey_id": "Parent survey.",
+        "source_file": "Path of the file that was ingested.",
+        "source_sha256": "Fingerprint of the exact file, so a build can be "
+                         "traced to its input.",
+        "source_format": "`xlsx` or `csv`.",
+        "config_path": "Dataset config used.",
+        "column_mapping": "JSON: which source column fed each field.",
+        "n_rows": "Data rows read (completely empty rows excluded).",
+        "ingested_at": "UTC time of the build.",
+        "validation_status": "`passed` / `passed_with_warnings`. A failed "
+                             "validation never reaches the database.",
+        "validation_report": "JSON validation report — counts, column names "
+                             "and row numbers only, no response text.",
+    },
+    "pii_flag": {
+        "response_id": "Response that may contain personal details.",
+        "pii_type": "`email` / `url` / `ssn` / `phone` / `id_number` / "
+                    "`social_handle` / `person_name`.",
+        "n_matches": "How many matches of that type. The matched text itself "
+                     "is never stored.",
+    },
     "field_coverage": {
         "field_name": "Field being measured.",
         "survey_year": "Year measured.",
@@ -163,7 +193,7 @@ DESCRIPTIONS: dict[str, dict[str, str]] = {
         "finished_at": "UTC finish.",
         "method": "Method used.",
         "model_version": "Version produced.",
-        "config_hash": "Fingerprint of all three config files, so you can "
+        "config_hash": "Fingerprint of the config files (including the dataset config), so you can "
                        "always tell whether two label sets were produced "
                        "under the same rules.",
         "source_file": "Input file.",
@@ -193,6 +223,11 @@ TABLE_PURPOSE = {
     "field_registry": "**Anti-hallucination.** Declared availability, "
                       "including fields that do not exist at all.",
     "pipeline_run": "Provenance for every ingest and classification run.",
+    "dataset": "One row per ingested file: source fingerprint, column mapping "
+               "and validation result.",
+    "pii_flag": "Responses that **may** contain personal details, by type "
+                "only. Pattern-based; a review aid, not proof. The response "
+                "text is never altered.",
 }
 
 
@@ -286,7 +321,7 @@ def generate(verbose: bool = True) -> str:
     tables = [r["name"] for r in conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' "
         "AND name NOT LIKE 'sqlite_%' ORDER BY name")]
-    order = ["survey", "question", "respondent", "response", "theme",
+    order = ["survey", "dataset", "question", "respondent", "response", "pii_flag", "theme",
              "response_theme", "response_stance", "response_sentiment",
              "field_coverage", "field_registry", "pipeline_run"]
     tables = [t for t in order if t in tables] + \

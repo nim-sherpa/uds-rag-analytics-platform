@@ -14,7 +14,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from . import config, db
+from . import config, dataset, db
 from .normalize import SENTINEL
 
 USABILITY_THRESHOLD = 50.0
@@ -161,6 +161,7 @@ def collect(conn: sqlite3.Connection) -> dict:
 
 def render_report(s: dict) -> str:
     cfg = config.settings()
+    _spec = dataset.load_spec()
     n = s["n_responses"]
     anz = s["n_analyzable"]
     L: list[str] = []
@@ -169,10 +170,10 @@ def render_report(s: dict) -> str:
     A("# Phase 1 — Data Readiness Report")
     A("")
     A(f"**Survey:** {cfg['project']['survey_name']}  ")
-    A(f"**Question:** *“{cfg['question']['text'].strip()}”*  ")
+    A(f"**Question:** *“{_spec.questions[0].text}”*  ")
     A(f"**Generated:** {date.today().isoformat()} "
       f"(regenerate with `python scripts/run_profile.py`)  ")
-    A(f"**Source:** `{cfg['paths']['raw_workbook']}` — opened read-only, never modified")
+    A(f"**Source:** `{_spec.source_path.relative_to(config.PROJECT_ROOT)}` — opened read-only, never modified")
     A("")
     A("> This report is generated directly from the database. It contains "
       "counts and category names only — **no student verbatims**.")
