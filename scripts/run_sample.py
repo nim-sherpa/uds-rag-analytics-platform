@@ -31,9 +31,14 @@ def main() -> int:
         for s, n in result["by_set"].items():
             print(f"  {s:<12} {n}")
         print(f"  (from the rare-category stratum: {result['rare_items']})")
+        names = store.annotators()
+        for a, n in result["per_person"].items():
+            print(f"  {names[a]:<12} {n} responses to label")
         print(f"Saved to {config.review_db_path()}")
+    print(f"Sample fingerprint: {store.sample_fingerprint(review)}  "
+          "(every annotator's machine must show this same code)")
     for p in store.progress(review):
-        print(f"  annotator {p['annotator']}  {p['set']:<12} {p['done']}/{p['total']} labeled")
+        print(f"  {p['name']:<12} {p['set']:<12} {p['done']}/{p['total']} labeled")
     return 0
 
 

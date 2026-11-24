@@ -3,9 +3,12 @@ Drawing the human reference sample.
 
 Design (docs/06_human_review_guide.md, lighter plan):
 
-  calibration  30   both annotators, blind   practice; NOT scored
-  test        200   blind: 100 both + 50 A + 50 B   the official accuracy set
-  tuning      300   pre-filled: 150 A + 150 B       for tuning methods
+  calibration  30   every annotator, blind          practice; NOT scored
+  test        200   blind: 100 shared by a PAIR     the official accuracy set
+                    (pairs rotate through every
+                    combination) + 100 solo, split
+                    evenly
+  tuning      300   pre-filled, split evenly        for tuning methods
 
 Population: analyzable responses (non-answers have nothing to label).
 
@@ -31,6 +34,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import defaultdict
+from itertools import combinations
 
 import numpy as np
 
@@ -101,6 +105,34 @@ def _allocate(n: int, sizes: dict[str, int]) -> dict[str, int]:
     return alloc
 
 
+def _assign(set_name: str, n: int, people: list[str], cfg: dict,
+            rng: np.random.Generator) -> list[tuple[str, ...]]:
+    """
+    Who labels each of the n items (already in random order).
+
+    calibration  everyone
+    test         first `test_overlap` items: a PAIR each, cycling through
+                 every possible pair (in shuffled order) so each person is
+                 compared with every other person; the rest: one person
+                 each, round-robin
+    tuning       one person each, round-robin
+    Round-robin starts at a different person per set so totals even out.
+    """
+    if set_name == "calibration":
+        return [tuple(people)] * n
+    out: list[tuple[str, ...]] = []
+    solo_n = n
+    if set_name == "test":
+        pairs = list(combinations(people, 2))
+        pairs = [pairs[i] for i in rng.permutation(len(pairs))]
+        k = min(cfg["test_overlap"], n)
+        out += [pairs[i % len(pairs)] for i in range(k)]
+        solo_n = n - k
+    start = {"test": 0, "tuning": len(people) // 2}.get(set_name, 0)
+    out += [(people[(start + i) % len(people)],) for i in range(solo_n)]
+    return out
+
+
 def draw(uds: sqlite3.Connection, review: sqlite3.Connection, force: bool = False) -> dict:
     """Draw and store the sample. Refuses to redraw once anyone has labeled."""
     cfg = config.settings()["review"]["sample"]
@@ -125,12 +157,13 @@ def draw(uds: sqlite3.Connection, review: sqlite3.Connection, force: bool = Fals
     N = {k: len(v) for k, v in by_stratum.items()}
     taken = {k: 0 for k in by_stratum}
 
+    people = list(store.annotators())
     plan = [
         ("calibration", cfg["calibration"]),
-        ("test", cfg["test_overlap"] + 2 * cfg["test_solo_each"]),
-        ("tuning", 2 * cfg["tuning_each"]),
+        ("test", cfg["test_overlap"] + cfg["test_solo"]),
+        ("tuning", cfg["tuning"]),
     ]
-    rows, seq = [], 0
+    rows, assignments, seq = [], [], 0
     for set_name, n in plan:
         avail = {k: N[k] - taken[k] for k in N}
         n_rare = min(round(n * cfg["rare_share"]), avail.get("rare", 0))
@@ -146,34 +179,34 @@ def draw(uds: sqlite3.Connection, review: sqlite3.Connection, force: bool = Fals
         order = rng.permutation(len(picked))
         picked = [picked[i] for i in order]
 
-        if set_name == "calibration":
-            assign = ["both"] * len(picked)
-        elif set_name == "test":
-            o, s = cfg["test_overlap"], cfg["test_solo_each"]
-            assign = ["both"] * o + ["A"] * s + ["B"] * s
-        else:
-            t = cfg["tuning_each"]
-            assign = ["A"] * t + ["B"] * t
-        assign = assign[: len(picked)]
+        assign = _assign(set_name, len(picked), people, cfg, rng)
         mode = "prefilled" if set_name == "tuning" else "blind"
-        for p, a in zip(picked, assign):
+        for p, who in zip(picked, assign):
             rows.append((p["respondent_id"], p["question_id"], set_name,
-                         p["stratum"], p["weight"], a, mode, seq))
+                         p["stratum"], p["weight"], len(who), mode, seq))
+            assignments += [(p["respondent_id"], p["question_id"], a) for a in who]
             seq += 1
 
+    review.execute("DELETE FROM reference_assignment")
     review.execute("DELETE FROM reference_item")
     review.executemany(
         """INSERT INTO reference_item (respondent_id, question_id, set_name,
-               stratum, weight, assigned_to, mode, seq) VALUES (?,?,?,?,?,?,?,?)""",
+               stratum, weight, n_raters, mode, seq) VALUES (?,?,?,?,?,?,?,?)""",
         rows)
+    review.executemany(
+        "INSERT INTO reference_assignment (respondent_id, question_id, annotator) "
+        "VALUES (?,?,?)", assignments)
     sch = scheme.status()
     meta = {"seed": cfg["seed"], "drawn_at": store.now_iso(),
             "population": len(pop), "scheme_version": sch.version,
             "scheme_status": sch.status, "sizes": json.dumps(dict(plan)),
-            "rules_model_version": latest_model_version(uds)}
+            "rules_model_version": latest_model_version(uds),
+            "annotators": json.dumps(people)}
     review.executemany("INSERT OR REPLACE INTO sample_meta (key, value) VALUES (?,?)",
                        [(k, str(v)) for k, v in meta.items()])
     review.commit()
+    per_person = {a: sum(1 for x in assignments if x[2] == a) for a in people}
     return {"status": "drawn", "items": len(rows), "population": len(pop),
+            "per_person": per_person,
             "by_set": {s: sum(1 for r in rows if r[2] == s) for s, _ in plan},
             "rare_items": sum(1 for r in rows if r[3] == "rare")}

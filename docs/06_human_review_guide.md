@@ -1,6 +1,11 @@
 # Human Review Guide: What You and Your Teammate Will Do, and When
 
-**Drafted:** 2026-11-23. **Who:** project lead + one teammate.
+**Drafted:** 2026-11-23. **Updated 2026-11-24:** labeling is now done by
+**four annotators** (Halim, Shivanshi, Hai, Noza): calibration by all four,
+shared test items by rotating pairs (agreement measured with Fleiss' kappa),
+everything else split evenly, about 180 responses each. The team-facing
+instructions are in `docs/07_annotator_guide.md`; the two-person split
+described below is superseded.
 
 ## Before anything: access check
 Every reviewer reads real student responses. **Your teammate must be covered

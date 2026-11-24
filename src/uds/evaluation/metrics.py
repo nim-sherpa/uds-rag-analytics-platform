@@ -17,6 +17,9 @@ Plain-English reminders
              (rare categories matter as much as common ones).
   weighted   average over categories weighted by how often each occurs.
   kappa      agreement corrected for the agreement you'd get by chance.
+             Cohen's kappa compares two raters; Fleiss' kappa generalizes
+             it to any number of raters per item (used when four people
+             each label some of the shared items).
              Rough reading: <0.4 weak, 0.4-0.6 moderate, 0.6-0.8
              substantial, >0.8 near-perfect.
 """
@@ -127,3 +130,34 @@ def per_theme_kappa(a_sets: Sequence[set], b_sets: Sequence[set],
     """Annotator agreement per category (each as a yes/no decision)."""
     return {c: cohen_kappa([c in s for s in a_sets], [c in s for s in b_sets])
             for c in codes}
+
+
+def fleiss_kappa(ratings: Sequence[Sequence[Hashable]]) -> float:
+    """
+    Fleiss' kappa: agreement among a FIXED number of raters per item.
+
+    `ratings` has one entry per item, each a list of the labels the raters
+    gave (e.g. 4 labels per calibration item, 2 per shared test item).
+    Which rater gave which label doesn't matter, so this works when
+    different pairs of people rate different items.
+    """
+    items = [list(r) for r in ratings]
+    if not items:
+        return float("nan")
+    n = len(items[0])
+    if n < 2 or any(len(r) != n for r in items):
+        raise ValueError("every item needs the same number (>= 2) of ratings")
+    cats = sorted({x for r in items for x in r}, key=str)
+    N = len(items)
+    counts = [Counter(r) for r in items]
+    p_bar = sum((sum(c[k] ** 2 for k in cats) - n) / (n * (n - 1)) for c in counts) / N
+    p_j = [sum(c[k] for c in counts) / (N * n) for k in cats]
+    p_e = sum(p * p for p in p_j)
+    if p_e == 1.0:
+        return 1.0 if p_bar == 1.0 else 0.0
+    return (p_bar - p_e) / (1 - p_e)
+
+
+def per_theme_fleiss(theme_sets: Sequence[Sequence[set]], codes: Sequence[str]) -> dict[str, float]:
+    """Agreement per category (ticked or not), across any number of raters."""
+    return {c: fleiss_kappa([[c in s for s in item] for item in theme_sets]) for c in codes}

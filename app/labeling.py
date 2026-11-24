@@ -36,7 +36,7 @@ TAX = config.taxonomy()
 THEMES = [(t["code"], t["label"], " ".join(str(t.get("definition", "")).split()),
            t.get("examples", [])) for t in TAX["themes"]]
 THEME_LABEL = {c: l for c, l, _, _ in THEMES}
-NAMES = config.settings()["review"]["annotators"]
+NAMES = store.annotators()
 ASPECT_MIN = int(config.settings()["review"].get("aspect_min_words", 11))
 
 STANCE_TEXT = {
@@ -49,8 +49,8 @@ SENTIMENT_TEXT = {"positive": "Positive", "neutral": "Neutral",
                   "negative": "Negative", "mixed": "Mixed"}
 SET_BANNER = {
     "calibration": ("Calibration · practice round, not scored",
-                    "You and your teammate both label these. Afterwards, compare "
-                    "on the Calibration review page and agree on edge cases."),
+                    "Everyone labels these same 30. Afterwards, the team compares "
+                    "on the Calibration review page and agrees on edge cases."),
     "test": ("Test set · blind",
              "Model labels are hidden on purpose. Label from the text alone; "
              "these produce the official accuracy numbers."),
@@ -102,7 +102,7 @@ sch = scheme.status()
 
 with st.sidebar:
     st.header("UDS labeling")
-    who = st.radio("Who's labeling?", list(store.ANNOTATORS),
+    who = st.radio("Who's labeling?", list(NAMES),
                    format_func=lambda a: NAMES.get(a, a), key="who")
     page = st.radio("Page", ["Label", "Progress & agreement", "Calibration review",
                              "Adjudicate", "Coding guide", "Export / import"],
@@ -118,6 +118,8 @@ with st.sidebar:
             st.caption(f"{s.title()}: {sum(i['done'] for i in items)}/{len(items)}")
     st.divider()
     st.caption(f"Coding scheme v{sch.version}: **{sch.status}**. {sch.reason}")
+    if q:
+        st.caption(f"Sample fingerprint: **{store.sample_fingerprint(rev)}**")
 
 
 # ---------------------------------------------------------------------------
@@ -228,8 +230,8 @@ def page_label() -> None:
     if item is None:
         item = store.next_item(rev, who)
     if item is None:
-        st.success(f"All {len(q)} items labeled. Thank you! Next: check "
-                   "Progress & agreement, then Adjudicate with your teammate.")
+        st.success(f"All {len(q)} items labeled. Thank you! Next: export your "
+                   "labels (Export / import page) and send the file to the project lead.")
         return
     # Re-opening a finished item via "Previous" is editing; otherwise it's new.
     label_form(item, editing=bool(edit))
@@ -238,82 +240,84 @@ def page_label() -> None:
 # ---------------------------------------------------------------------------
 # Agreement helpers
 # ---------------------------------------------------------------------------
+def name(a: str) -> str:
+    return NAMES.get(a, a)
+
+
 def agreement_block(set_name: str) -> None:
-    pairs = store.paired_labels(rev, set_name)
-    if not pairs:
-        st.caption("No items labeled by both of you yet.")
+    items = store.shared_items(rev, set_name)
+    if not items:
+        st.caption("No shared items fully labeled yet.")
         return
-    a_st, b_st = [p["a_stance"] for p in pairs], [p["b_stance"] for p in pairs]
-    a_se, b_se = [p["a_sentiment"] for p in pairs], [p["b_sentiment"] for p in pairs]
-    codes = [c for c, *_ in THEMES]
+    order = lambda it: [it["labels"][r] for r in it["raters"]]   # noqa: E731
+    stance = [[l.stance for l in order(it)] for it in items]
+    sent = [[l.sentiment for l in order(it)] for it in items]
+    themes = [[set(l.themes) for l in order(it)] for it in items]
+    full = sum(it["agree_all"] for it in items) / len(items)
     c1, c2, c3 = st.columns(3)
-    c1.metric("Items both labeled", len(pairs))
-    c2.metric("Stance κ", f"{metrics.cohen_kappa(a_st, b_st):.2f}",
-              f"{metrics.percent_agreement(a_st, b_st):.0%} agree", delta_color="off")
-    c3.metric("Sentiment κ", f"{metrics.cohen_kappa(a_se, b_se):.2f}",
-              f"{metrics.percent_agreement(a_se, b_se):.0%} agree", delta_color="off")
-    pk = metrics.per_theme_kappa([p["a_themes"] for p in pairs],
-                                 [p["b_themes"] for p in pairs], codes)
+    c1.metric("Shared items done", len(items), f"{full:.0%} fully agree", delta_color="off")
+    c2.metric("Stance κ", f"{metrics.fleiss_kappa(stance):.2f}")
+    c3.metric("Sentiment κ", f"{metrics.fleiss_kappa(sent):.2f}")
+    codes = [c for c, *_ in THEMES]
+    pk = metrics.per_theme_fleiss(themes, codes)
     rows = []
     for c in codes:
-        a_n = sum(c in p["a_themes"] for p in pairs)
-        b_n = sum(c in p["b_themes"] for p in pairs)
-        rows.append({"Category": THEME_LABEL[c], "A ticked": a_n, "B ticked": b_n,
-                     "κ": None if (a_n == 0 and b_n == 0) else round(pk[c], 2)})
+        n = sum(c in s for item in themes for s in item)
+        rows.append({"Category": THEME_LABEL[c], "Times ticked": n,
+                     "κ": None if n == 0 else round(pk[c], 2)})
     st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
-    st.caption("κ (kappa) = agreement beyond chance. <0.4 weak · 0.4–0.6 moderate · "
-               "0.6–0.8 substantial · >0.8 near-perfect. Blank = neither ticked it.")
+    st.caption("κ = Fleiss' kappa: agreement beyond chance across all raters. "
+               "<0.4 weak · 0.4–0.6 moderate · 0.6–0.8 substantial · >0.8 "
+               "near-perfect. Blank = nobody ticked it.")
 
 
 def page_progress() -> None:
     st.header("Progress & agreement")
-    st.dataframe(pd.DataFrame(store.progress(rev)).assign(
-        annotator=lambda d: d["annotator"].map(lambda a: NAMES.get(a, a))),
-        hide_index=True, use_container_width=True)
-    st.subheader("Calibration (practice)")
+    prog = pd.DataFrame(store.progress(rev))
+    table = prog.pivot_table(index="name", columns="set", values=["done", "total"],
+                             aggfunc="sum", sort=False)
+    show = pd.DataFrame({s.title(): table["done"][s].astype(str) + " / " +
+                         table["total"][s].astype(str) for s in store.SETS})
+    st.dataframe(show, use_container_width=True)
+    st.subheader("Calibration (practice, everyone)")
     agreement_block("calibration")
-    st.subheader("Test set overlap (official agreement)")
+    st.subheader("Shared test items (official agreement)")
     agreement_block("test")
 
 
-def both_done(set_name: str, overlap_only: bool = True) -> bool:
-    for a in store.ANNOTATORS:
-        items = [i for i in store.queue(rev, a) if i["set_name"] == set_name
-                 and (i["assigned_to"] == "both" or not overlap_only)]
-        if not items or not all(i["done"] for i in items):
-            return False
-    return True
+def label_summary(lab: store.Label) -> str:
+    t = ", ".join(THEME_LABEL[c] for c in sorted(lab.themes)) or "(none)"
+    return f"**{STANCE_TEXT[lab.stance]}** · {SENTIMENT_TEXT[lab.sentiment]}  \n{t}"
 
 
-def label_summary(stance, sentiment, themes) -> str:
-    t = ", ".join(THEME_LABEL[c] for c in sorted(themes)) or "(none)"
-    return f"**{STANCE_TEXT[stance]}** · {SENTIMENT_TEXT[sentiment]}  \n{t}"
+def show_raters(item: dict) -> None:
+    cols = st.columns(min(len(item["raters"]), 4))
+    for n, r in enumerate(item["raters"]):
+        cols[n % len(cols)].markdown(f"*{name(r)}*  \n" + label_summary(item["labels"][r]))
 
 
 def page_calibration() -> None:
     st.header("Calibration review")
-    if not both_done("calibration"):
-        st.info("Opens once you've BOTH finished the 30 calibration items, so "
-                "neither of you sees the other's labels early.")
+    if not store.set_complete(rev, "calibration"):
+        st.info("Opens once EVERYONE has finished the 30 calibration items, so "
+                "nobody sees anyone else's labels early. If people label on "
+                "their own machines, import everyone's export first "
+                "(Export / import page).")
         return
     agreement_block("calibration")
-    pairs = [p for p in store.paired_labels(rev, "calibration") if not p["agree_all"]]
-    st.subheader(f"{len(pairs)} item(s) where you differed")
-    for p in pairs:
-        r = response_text(uds, p["respondent_id"], p["question_id"])
+    diff = [it for it in store.shared_items(rev, "calibration") if not it["agree_all"]]
+    st.subheader(f"{len(diff)} item(s) where people differed")
+    for it in diff:
+        r = response_text(uds, it["respondent_id"], it["question_id"])
         with st.container(border=True):
             show_text(r["raw_text"] if r else "(missing)")
-            c1, c2 = st.columns(2)
-            c1.markdown(f"*{NAMES['A']}*  \n" + label_summary(
-                p["a_stance"], p["a_sentiment"], p["a_themes"]))
-            c2.markdown(f"*{NAMES['B']}*  \n" + label_summary(
-                p["b_stance"], p["b_sentiment"], p["b_themes"]))
+            show_raters(it)
     st.subheader("Edge-case notes")
     with st.form("note", clear_on_submit=True):
         n = st.text_area("Agreed rule (e.g. “‘experience’ with no job context → not "
                          "work experience”). Don't paste response text.")
         if st.form_submit_button("Add note") and n.strip():
-            store.add_note(rev, n.strip(), NAMES.get(who, who))
+            store.add_note(rev, n.strip(), name(who))
             st.rerun()
     for n in store.notes(rev):
         st.markdown(f"- {html.escape(n['note'])}  \n  <small>{n['author']} · "
@@ -321,39 +325,40 @@ def page_calibration() -> None:
 
 
 def page_adjudicate() -> None:
-    st.header("Adjudicate test overlap")
-    if not both_done("test"):
-        st.info("Opens once you've BOTH finished the 100 shared test items.")
-        return
-    pairs = [p for p in store.paired_labels(rev, "test") if not p["agree_all"]]
-    todo = [p for p in pairs if store.get_label(
-        rev, p["respondent_id"], p["question_id"], store.ADJUDICATED) is None]
-    st.caption(f"{len(pairs)} disagreement(s); {len(todo)} still to settle. Items "
-               "you agreed on need no adjudication; your shared label is final.")
+    st.header("Adjudicate shared test items")
+    st.caption("Each shared test item was labeled by two people. Where they "
+               "differed, the two of them agree a final label together. An item "
+               "appears here once both of its labelers have finished it.")
+    diff = [it for it in store.shared_items(rev, "test") if not it["agree_all"]]
+    todo = [it for it in diff if store.get_label(
+        rev, it["respondent_id"], it["question_id"], store.ADJUDICATED) is None]
+    pending = len([it for it in store.shared_items(rev, "test", complete_only=False)
+                   if not it["complete"]])
+    st.caption(f"{len(diff)} disagreement(s) so far; {len(todo)} still to settle; "
+               f"{pending} shared item(s) not yet labeled by both people.")
     if not todo:
-        st.success("All disagreements settled.")
+        st.success("Nothing to settle right now.")
         return
-    p = todo[0]
-    r = response_text(uds, p["respondent_id"], p["question_id"])
+    it = todo[0]
+    labs = [it["labels"][r] for r in it["raters"]]
+    r = response_text(uds, it["respondent_id"], it["question_id"])
     show_text(r["raw_text"] if r else "(missing)")
-    c1, c2 = st.columns(2)
-    c1.markdown(f"*{NAMES['A']}*  \n" + label_summary(p["a_stance"], p["a_sentiment"], p["a_themes"]))
-    c2.markdown(f"*{NAMES['B']}*  \n" + label_summary(p["b_stance"], p["b_sentiment"], p["b_themes"]))
-    st.markdown("##### Agreed final label")
-    k = f"adj|{p['respondent_id']}"
-    st.caption("Only fields you both agreed on are pre-selected; disputed fields "
+    show_raters(it)
+    st.markdown(f"##### Agreed final label ({' & '.join(name(x) for x in it['raters'])})")
+    st.caption("Only fields both people agreed on are pre-selected; disputed fields "
                "start blank so neither person's answer is the default.")
-    agreed_st = p["a_stance"] if p["a_stance"] == p["b_stance"] else None
-    agreed_se = p["a_sentiment"] if p["a_sentiment"] == p["b_sentiment"] else None
+    agreed_st = labs[0].stance if all(l.stance == labs[0].stance for l in labs) else None
+    agreed_se = labs[0].sentiment if all(l.sentiment == labs[0].sentiment for l in labs) else None
+    both = set.intersection(*(set(l.themes) for l in labs))
+    disputed = set.union(*(set(l.themes) for l in labs)) - both
+    k = f"adj|{it['respondent_id']}"
     stance = st.radio("Stance", store.STANCES, format_func=STANCE_TEXT.get,
                       index=store.STANCES.index(agreed_st) if agreed_st else None,
                       horizontal=True, key=k + "s")
-    union = p["a_themes"] | p["b_themes"]
-    themes = st.multiselect("Categories", [c for c, *_ in THEMES],
-                            default=sorted(p["a_themes"] & p["b_themes"]),
+    themes = st.multiselect("Categories", [c for c, *_ in THEMES], default=sorted(both),
                             format_func=THEME_LABEL.get, key=k + "t",
-                            help="Pre-selected: categories you both ticked. Disputed: "
-                                 + ", ".join(THEME_LABEL[c] for c in sorted(union - (p['a_themes'] & p['b_themes']))))
+                            help="Pre-selected: categories both ticked. Disputed: "
+                                 + (", ".join(THEME_LABEL[c] for c in sorted(disputed)) or "none"))
     sentiment = st.radio("Sentiment", store.SENTIMENTS, format_func=SENTIMENT_TEXT.get,
                          index=store.SENTIMENTS.index(agreed_se) if agreed_se else None,
                          horizontal=True, key=k + "se")
@@ -361,8 +366,10 @@ def page_adjudicate() -> None:
         if stance is None or sentiment is None:
             st.warning("Please choose both a stance and a sentiment.")
             return
-        store.save_label(rev, p["respondent_id"], p["question_id"], store.ADJUDICATED,
-                         store.Label(stance, sentiment, tuple(themes)), "adjudicated")
+        store.save_label(rev, it["respondent_id"], it["question_id"], store.ADJUDICATED,
+                         store.Label(stance, sentiment, tuple(themes),
+                                     note=f"agreed by {' & '.join(name(x) for x in it['raters'])}"),
+                         "adjudicated")
         st.rerun()
 
 
@@ -392,10 +399,12 @@ def page_guide() -> None:
 
 def page_export() -> None:
     st.header("Export / import")
-    st.write("For a teammate labeling on another authorized machine: export "
-             "your labels (IDs and labels only, no response text), send the "
-             "file through an approved channel, and import it on the other side. "
-             "Both machines must have the same sample (same source file, same seed).")
+    st.write("Everyone labels on their own authorized machine, then exports "
+             "their labels (IDs and labels only, no response text) and sends the "
+             "file to the project lead through an approved channel. The lead "
+             "imports all the files here. Every machine must have the same sample: "
+             "same source file and same project version, so the same people "
+             "get the same items.")
     if st.button(f"Export {NAMES.get(who, who)}'s labels"):
         path = store.export_labels(rev, who)
         st.success(f"Saved {path}")

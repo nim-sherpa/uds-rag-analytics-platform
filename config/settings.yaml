@@ -194,16 +194,22 @@ review:
   # Kept OUTSIDE uds.db: rebuilding the analytical database must never
   # erase human labels. Keyed by respondent ID + question ID.
   database: "data/review/review.db"
-  # Display names. Change them to your names; the stored keys stay A / B.
+  # Annotators: stable key -> display name. The key is what's stored with
+  # each label, so display names can change freely. Adding or removing an
+  # annotator changes who gets which items: decide BEFORE anyone labels
+  # (once labels exist, the sample can't be redrawn).
   annotators:
-    A: "Annotator A"
-    B: "Annotator B"
+    A: "Halim"
+    B: "Shivanshi"
+    C: "Hai"
+    D: "Noza"
   sample:
     seed: 20261123              # fixed, so the same sample is drawn every time
-    calibration: 30             # both label; NOT used in accuracy numbers
-    test_overlap: 100           # both label, blind -> agreement (Cohen's kappa)
-    test_solo_each: 50          # each labels alone, blind
-    tuning_each: 150            # each labels alone, model labels pre-filled
+    calibration: 30             # EVERY annotator labels these; NOT scored
+    test_overlap: 100           # blind; each labeled by a PAIR (pairs rotate)
+                                # -> agreement between people (Fleiss' kappa)
+    test_solo: 100              # blind; split evenly, one person each
+    tuning: 300                 # model labels pre-filled; split evenly
     # Share of each set drawn from responses the rules tag with a rare
     # category, so rare categories have enough examples to measure.
     # Sampling weights correct for this when reporting overall accuracy.

@@ -75,6 +75,14 @@ class TestMetrics:
         t, p = ["a", "a"], ["a", "b"]
         assert metrics.percent_agreement(t, p, [3, 1]) == pytest.approx(0.75)
 
+    def test_fleiss_kappa_hand_computed(self):
+        # 4 items x 2 raters: yy, yn, nn, nn -> P_bar 0.75, P_e 34/64 -> 0.4667
+        r = [["y", "y"], ["y", "n"], ["n", "n"], ["n", "n"]]
+        assert metrics.fleiss_kappa(r) == pytest.approx((0.75 - 34 / 64) / (1 - 34 / 64))
+        assert metrics.fleiss_kappa([["a"] * 4, ["b"] * 4]) == 1.0
+        with pytest.raises(ValueError):
+            metrics.fleiss_kappa([["a", "b"], ["a"]])
+
     def test_multilabel_scores_each_category_separately(self):
         true = [{"x", "y"}, {"x"}, set()]
         pred = [{"x"}, {"x", "y"}, set()]
@@ -105,22 +113,39 @@ def conns(demo, monkeypatch):
 
 
 class TestSampling:
-    def test_sizes_and_assignment(self, conns):
+    def test_sizes_and_rater_counts(self, conns):
         _, rev = conns
+        people = list(store.annotators())
         items = [dict(r) for r in rev.execute("SELECT * FROM reference_item")]
-        by = lambda s, a: sum(1 for i in items if i["set_name"] == s and i["assigned_to"] == a)
-        assert by("calibration", "both") == 30
-        assert (by("test", "both"), by("test", "A"), by("test", "B")) == (100, 50, 50)
-        assert (by("tuning", "A"), by("tuning", "B")) == (150, 150)
+        count = lambda s, n: sum(1 for i in items if i["set_name"] == s and i["n_raters"] == n)  # noqa: E731
+        assert count("calibration", len(people)) == 30
+        assert (count("test", 2), count("test", 1)) == (100, 100)
+        assert count("tuning", 1) == 300
         assert len({(i["respondent_id"], i["question_id"]) for i in items}) == 530
+
+    def test_work_is_split_evenly(self, conns):
+        _, rev = conns
+        totals = [len(store.queue(rev, a)) for a in store.annotators()]
+        assert max(totals) - min(totals) <= 2
+        assert sum(totals) == 30 * len(totals) + 200 + 100 + 300
+
+    def test_every_pair_of_people_shares_items(self, conns):
+        _, rev = conns
+        from itertools import combinations
+        pairs = {tuple(sorted(r[0].split(","))) for r in rev.execute(
+            """SELECT GROUP_CONCAT(a.annotator) FROM reference_assignment a
+                 JOIN reference_item i USING (respondent_id, question_id)
+                WHERE i.set_name='test' AND i.n_raters=2
+                GROUP BY a.respondent_id, a.question_id""")}
+        assert pairs == {tuple(sorted(p)) for p in combinations(store.annotators(), 2)}
 
     def test_blind_sets_come_before_prefilled(self, conns):
         _, rev = conns
-        for a in store.ANNOTATORS:
-            modes = [i["mode"] for i in store.queue(rev, a)]
+        for a in store.annotators():
+            q = store.queue(rev, a)
+            modes = [i["mode"] for i in q]
             assert modes == sorted(modes, key=lambda m: m == "prefilled")
-            sets = [i["set_name"] for i in store.queue(rev, a)]
-            assert sets[0] == "calibration" and sets[-1] == "tuning"
+            assert q[0]["set_name"] == "calibration" and q[-1]["set_name"] == "tuning"
 
     def test_rare_share_and_weights(self, conns):
         _, rev = conns
@@ -128,7 +153,6 @@ class TestSampling:
             rare = rev.execute("SELECT COUNT(*) FROM reference_item WHERE set_name=? "
                                "AND stratum='rare'", (s,)).fetchone()[0]
             assert rare == round(n * 0.2)
-            # weights within a set add back up to (roughly) the population
             total = rev.execute("SELECT SUM(weight) FROM reference_item WHERE set_name=?",
                                 (s,)).fetchone()[0]
             pop = int(dict(rev.execute("SELECT key, value FROM sample_meta"))["population"])
@@ -144,13 +168,11 @@ class TestSampling:
 
     def test_redraw_is_deterministic_and_refused_once_labeled(self, conns):
         uds, rev = conns
-        before = rev.execute("SELECT respondent_id, set_name, assigned_to FROM "
-                             "reference_item ORDER BY seq").fetchall()
+        q = "SELECT respondent_id, annotator FROM reference_assignment ORDER BY 1, 2"
+        before = [tuple(r) for r in rev.execute(q)]
         assert sampling.draw(uds, rev)["status"] == "exists"
         sampling.draw(uds, rev, force=True)          # no labels yet -> allowed
-        after = rev.execute("SELECT respondent_id, set_name, assigned_to FROM "
-                            "reference_item ORDER BY seq").fetchall()
-        assert [tuple(r) for r in before] == [tuple(r) for r in after]
+        assert [tuple(r) for r in rev.execute(q)] == before
         it = store.next_item(rev, "A")
         store.save_label(rev, it["respondent_id"], it["question_id"], "A",
                          store.Label("yes", "positive", ("co_op_experiential",)), "blind")
@@ -179,6 +201,25 @@ class TestStore:
         assert store.get_label(rev, first["respondent_id"], first["question_id"],
                                "B").stance == "unclear"
 
+    def test_unknown_annotator_rejected(self, conns):
+        _, rev = conns
+        it = store.next_item(rev, "A")
+        with pytest.raises(ValueError, match="unknown annotator"):
+            store.save_label(rev, it["respondent_id"], it["question_id"], "Z",
+                             store.Label("yes", "positive"), "blind")
+
+    def test_shared_items_and_completion(self, conns):
+        _, rev = conns
+        assert not store.set_complete(rev, "calibration")
+        cal = [i for i in store.queue(rev, "A") if i["set_name"] == "calibration"]
+        for a in store.annotators():
+            for i in cal:
+                store.save_label(rev, i["respondent_id"], i["question_id"], a,
+                                 store.Label("yes", "positive"), "blind")
+        assert store.set_complete(rev, "calibration")
+        items = store.shared_items(rev, "calibration")
+        assert len(items) == 30 and all(it["agree_all"] for it in items)
+
     def test_export_has_no_response_text_and_round_trips(self, conns, tmp_path):
         uds, rev = conns
         path = store.export_labels(rev, "B", tmp_path)
@@ -187,6 +228,19 @@ class TestStore:
             assert t not in content
         rev.execute("DELETE FROM reference_label WHERE annotator='B'")
         assert store.import_labels(rev, path) >= 1
+
+    def test_import_rejects_items_not_assigned_to_that_person(self, conns, tmp_path):
+        _, rev = conns
+        solo = rev.execute(
+            """SELECT a.respondent_id, a.question_id, a.annotator FROM reference_assignment a
+                 JOIN reference_item i USING (respondent_id, question_id)
+                WHERE i.n_raters = 1 LIMIT 1""").fetchone()
+        other = next(a for a in store.annotators() if a != solo[2])
+        p = tmp_path / "wrong.csv"
+        p.write_text(",".join(store.EXPORT_FIELDS) + "\n" + f"{solo[0]},{solo[1]},{other},"
+                     "yes,positive,[],{},0,,blind,2026-01-01\n")
+        with pytest.raises(ValueError, match="not assigned"):
+            store.import_labels(rev, p)
 
     def test_import_rejects_labels_from_a_different_sample(self, conns, tmp_path):
         _, rev = conns
