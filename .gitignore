@@ -198,3 +198,6 @@ temp/
 # 11. LOCAL TOOL SETTINGS (machine-specific; contains local filesystem paths)
 # ---------------------------------------------------------------------------
 .claude/settings.local.json
+
+# Local session handoff / working notes - kept on disk, not in the repo
+docs/00_PROJECT_STATE.md
