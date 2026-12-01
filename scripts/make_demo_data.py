@@ -66,6 +66,7 @@ def main() -> int:
     pd.DataFrame(rows).to_csv(src, index=False)
     cfg = {
         "dataset_id": "demo_synthetic",
+        "synthetic": True,      # made-up data: cloud AI providers may see it
         "survey": {"survey_id": "DEMO", "survey_name": "Synthetic demo survey"},
         "source": {"path": str(src), "format": "csv"},
         "columns": {"response_id": {"column": "ID"}, "survey_year": {"column": "Year"}},

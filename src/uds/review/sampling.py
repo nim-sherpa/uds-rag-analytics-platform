@@ -60,9 +60,16 @@ def _length(wc: int) -> str:
     return "moderate"
 
 
-def latest_model_version(uds: sqlite3.Connection) -> str:
+def latest_model_version(uds: sqlite3.Connection, method: str = "rules") -> str:
+    """
+    Latest finished classification run of `method` (default: the rules).
+    The sample's rare-category stratum and the pre-filled tuning labels
+    always come from the RULES, never from an AI or ML run, so adding a
+    new method can't change the sample or what annotators see.
+    """
     r = uds.execute("SELECT model_version FROM pipeline_run WHERE stage='classify' "
-                    "AND finished_at IS NOT NULL ORDER BY run_id DESC LIMIT 1").fetchone()
+                    "AND method=? AND finished_at IS NOT NULL ORDER BY run_id DESC LIMIT 1",
+                    (method,)).fetchone()
     if not r:
         raise RuntimeError("No classification run found. Run scripts/run_classify.py first.")
     return r[0]

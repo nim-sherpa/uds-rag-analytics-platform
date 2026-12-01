@@ -176,6 +176,15 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
 
 ## 7. Open decisions and dependencies
 
+### Decided 2026-11-30 (Phase 3b)
+- **VADER and transformer sentiment baselines dropped** (project lead). The
+  methods compared against the team's labels are: rules (baseline), the AI
+  model (candidate), and the ML classifier. VADER can be added later as a
+  ~10-line baseline if a reviewer asks for the comparison the master prompt
+  describes.
+- **AI model on real data runs locally (Ollama).** Gemini (free tier) is used
+  only on synthetic data until UDS approves a cloud provider in writing.
+
 ### Decided 2026-11-23
 1. **Frontend:** Streamlit + Plotly, on a FastAPI backend.
 2. **Reference set labelers:** the project lead and a teammate, both labeling the same 100 responses so agreement (Cohen's κ) can be measured.

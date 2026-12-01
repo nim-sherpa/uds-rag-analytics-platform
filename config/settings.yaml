@@ -177,14 +177,33 @@ classification:
   # Confidence at or below which a response is routed to human review.
   review_threshold: 0.50
 
+  # AI (LLM) labeling - see src/uds/llm/ and src/uds/classify/llm_labeler.py.
+  # Decided 2026-11-30: the AI model is the candidate method to beat the
+  # rules; VADER and transformer baselines were dropped by the project lead.
   llm:
-    enabled: false        # OFF by default - see compliance note below
-    model: "claude-sonnet-5"
-    batch_size: 20
+    provider: "ollama"          # ollama (local) | gemini (cloud) | fake (tests)
+    batch_size: 10              # responses per request
+    prompt_version: "1"         # bump when config/prompts/label_v*.md changes
+    providers:
+      ollama:
+        # Runs on this machine: real responses never leave it.
+        location: local
+        url: "http://localhost:11434"
+        model: "qwen2.5:7b"     # any model pulled with `ollama pull`
+      gemini:
+        location: cloud
+        url: "https://generativelanguage.googleapis.com/v1beta"
+        model: "gemini-2.5-flash"   # check current model names in AI Studio
+        api_key_env: "GEMINI_API_KEY"   # read from the environment or .env
+        requests_per_minute: 8      # stay under free-tier limits
+    # DATA PROTECTION GATE (enforced in src/uds/llm/gate.py):
+    # A CLOUD provider may receive REAL survey responses only when BOTH are
+    # true. Otherwise it is limited to datasets marked `synthetic: true`.
     # COMPLIANCE: the verbatims are confidential student data covered by an
-    # NDA. Sending them to any external API requires written approval from
-    # UDS / the Office of the Provost. Do not set enabled: true without it.
+    # NDA. Written approval from UDS / the Office of the Provost is required,
+    # and free tiers that may use prompts for training must not be used.
     approval_on_file: false
+    approved_cloud_providers: []    # e.g. ["gemini"] once approved
 
 # ---------------------------------------------------------------------------
 # HUMAN REVIEW: reference set for measuring label accuracy

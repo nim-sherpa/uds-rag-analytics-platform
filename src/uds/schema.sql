@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS dataset (
     source_sha256     TEXT NOT NULL,
     source_format     TEXT NOT NULL,     -- xlsx | csv
     config_path       TEXT NOT NULL,
+    -- 1 ONLY for made-up demo/test data. Real survey data is 0. Cloud AI
+    -- providers may receive response text only from synthetic datasets
+    -- unless written approval is on file (src/uds/llm/gate.py).
+    is_synthetic      INTEGER NOT NULL DEFAULT 0,
     column_mapping    TEXT NOT NULL,     -- JSON: canonical field -> header
     n_rows            INTEGER NOT NULL,
     ingested_at       TEXT NOT NULL,
@@ -231,6 +235,21 @@ CREATE TABLE IF NOT EXISTS response_sentiment (
     run_id        INTEGER REFERENCES pipeline_run(run_id),
     needs_review  INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (response_id, model_version)
+);
+
+-- --------------------------------------------------------------------------
+-- Aspect sentiment: how the respondent feels about EACH category they
+-- mention (e.g. positive about co-op, negative about cost). Produced by
+-- methods that can do it (the AI labeler); rules don't.
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS response_aspect_sentiment (
+    response_id   INTEGER NOT NULL REFERENCES response(response_id) ON DELETE CASCADE,
+    theme_code    TEXT NOT NULL REFERENCES theme(theme_code),
+    sentiment     TEXT NOT NULL CHECK (sentiment IN ('positive','neutral','negative')),
+    method        TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    run_id        INTEGER REFERENCES pipeline_run(run_id),
+    PRIMARY KEY (response_id, theme_code, model_version)
 );
 
 -- --------------------------------------------------------------------------

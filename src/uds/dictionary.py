@@ -147,6 +147,14 @@ DESCRIPTIONS: dict[str, dict[str, str]] = {
         "run_id": "Provenance link.",
         "needs_review": "1 = low confidence.",
     },
+    "response_aspect_sentiment": {
+        "response_id": "Which response.",
+        "theme_code": "Which category the sentiment is about.",
+        "sentiment": "`positive` / `neutral` / `negative` toward that category.",
+        "method": "Method that produced it (e.g. `llm`).",
+        "model_version": "Method version.",
+        "run_id": "Provenance link.",
+    },
     "coding_scheme": {
         "scheme_version": "Version of the coding scheme (categories + stance and sentiment values).",
         "status": "`approved` or `draft`. Computed: an approved scheme whose categories were edited afterwards reports `draft`.",
@@ -165,6 +173,7 @@ DESCRIPTIONS: dict[str, dict[str, str]] = {
                          "traced to its input.",
         "source_format": "`xlsx` or `csv`.",
         "config_path": "Dataset config used.",
+        "is_synthetic": "1 only for made-up demo/test data. Cloud AI providers may receive response text only from synthetic datasets unless written approval is on file.",
         "column_mapping": "JSON: which source column fed each field.",
         "n_rows": "Data rows read (completely empty rows excluded).",
         "ingested_at": "UTC time of the build.",
@@ -233,6 +242,7 @@ TABLE_PURPOSE = {
     "field_registry": "**Anti-hallucination.** Declared availability, "
                       "including fields that do not exist at all.",
     "pipeline_run": "Provenance for every ingest and classification run.",
+    "response_aspect_sentiment": "Sentiment toward EACH category a response mentions (e.g. positive about co-op, negative about cost).",
     "coding_scheme": "The coding scheme version in force and whether UDS approved it.",
     "dataset": "One row per ingested file: source fingerprint, column mapping "
                "and validation result.",

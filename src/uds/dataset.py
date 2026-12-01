@@ -86,6 +86,7 @@ class DatasetSpec:
     questions: tuple[QuestionSpec, ...]
     metadata: tuple[MetadataSpec, ...]
     config_path: Path
+    synthetic: bool = False     # True only for made-up demo/test data
     raw: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
 
 
@@ -197,5 +198,6 @@ def load_spec(path: str | Path | None = None) -> DatasetSpec:
         questions=tuple(questions),
         metadata=tuple(metadata),
         config_path=cfg_path,
+        synthetic=bool(raw.get("synthetic", False)),
         raw=raw,
     )

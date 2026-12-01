@@ -166,13 +166,13 @@ def build(dataset_config: str | Path | None = None, verbose: bool = True) -> dic
         )
     conn.execute(
         """INSERT INTO dataset (dataset_id, survey_id, source_file, source_sha256,
-               source_format, config_path, column_mapping, n_rows, ingested_at,
-               validation_status, validation_report)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+               source_format, config_path, is_synthetic, column_mapping, n_rows,
+               ingested_at, validation_status, validation_report)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
         (spec.dataset_id, spec.survey_id, str(spec.source_path),
          sources.file_sha256(spec.source_path),
          sources.detect_format(spec.source_path, spec.source_format),
-         str(spec.config_path), json.dumps(_mapping(report)), len(df),
+         str(spec.config_path), int(spec.synthetic), json.dumps(_mapping(report)), len(df),
          db.now_iso(), report.status, report.to_json()),
     )
 

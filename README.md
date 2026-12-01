@@ -116,6 +116,9 @@ Place the source workbook at `data/raw/UDS_Project_Clean.xlsx` (see
 python scripts/run_build.py --validate-only   # check the file, write nothing
 python scripts/run_build.py                   # build the database
 python scripts/run_classify.py                # label stance, themes, sentiment
+python scripts/run_ml.py                      # ML classifier (TF-IDF + logistic regression)
+python scripts/run_llm_label.py               # AI labeling (local Ollama by default)
+python scripts/run_evaluate.py                # score every method against the team's labels
 python scripts/run_sample.py                  # draw the human reference sample
 streamlit run app/labeling.py                 # label it (local only)
 python -m pytest tests/ -q
@@ -166,7 +169,8 @@ src/uds/
   classify/            Phase 3 theme/stance/sentiment classification
   scheme.py            coding scheme version + approval check
   review/              reference sampling + label storage
-  evaluation/          agreement and accuracy metrics
+  evaluation/          agreement/accuracy metrics + method scoring
+  llm/                 AI providers (Ollama, Gemini) + data-protection gate
 app/
   labeling.py          Streamlit app for the human reference set
 scripts/
@@ -225,6 +229,10 @@ substitute a proxy and it does not estimate.
   phone numbers, ID-like numbers, titled names) and records them by response
   ID and type in `pii_flag`. The text is not changed; `pii.scrub()` produces
   a redacted copy for anything that must leave the machine.
+- AI labeling uses a **local model (Ollama) by default**, so responses stay
+  on the machine. A code-level gate (`src/uds/llm/gate.py`) refuses to send
+  real responses to a cloud provider (Gemini) unless written UDS approval is
+  recorded in settings; datasets marked `synthetic: true` are exempt.
 - LLM-based classification is **off by default**. Sending verbatims to an
   external API requires written approval from UDS; see `classification.llm`
   in `config/settings.yaml`.

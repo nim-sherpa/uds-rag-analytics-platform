@@ -22,6 +22,8 @@
 # ---------------------------------------------------------------------------
 
 dataset_id: pgds_2016_2026
+# REAL, NDA-covered survey data. Never set this to true.
+synthetic: false
 
 survey:
   survey_id: "PGDS"

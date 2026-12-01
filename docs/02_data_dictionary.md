@@ -1,7 +1,7 @@
 # Phase 1 — Data Dictionary
 
 **Survey:** Post-Graduation Destination Survey (2016–2026)  
-**Generated:** 2026-11-23 (regenerate with `python scripts/run_dictionary.py`)  
+**Generated:** 2026-11-30 (regenerate with `python scripts/run_dictionary.py`)  
 **Database:** `data/processed/uds.db`
 
 > Generated from the live schema, so it cannot drift from the database. Contains structure and category names only — no student verbatims.
@@ -65,6 +65,7 @@ The source workbook has 12 columns in a single sheet. This is where each one goe
 | `source_sha256` | TEXT | no |  | Fingerprint of the exact file, so a build can be traced to its input. |
 | `source_format` | TEXT | no |  | `xlsx` or `csv`. |
 | `config_path` | TEXT | no |  | Dataset config used. |
+| `is_synthetic` | INTEGER | no |  | 1 only for made-up demo/test data. Cloud AI providers may receive response text only from synthetic datasets unless written approval is on file. |
 | `column_mapping` | TEXT | no |  | JSON: which source column fed each field. |
 | `n_rows` | INTEGER | no |  | Data rows read (completely empty rows excluded). |
 | `ingested_at` | TEXT | no |  | UTC time of the build. |
@@ -183,7 +184,7 @@ The source workbook has 12 columns in a single sheet. This is where each one goe
 
 ***Many-to-many.** The heart of the model: one response can carry several themes, each with a four-valued presence judgment and its supporting evidence.*
 
-**Rows:** 326,004
+**Rows:** 651,056
 
 | Column | Type | Null | Key | Description |
 |---|---|---|---|---|
@@ -203,7 +204,7 @@ The source workbook has 12 columns in a single sheet. This is where each one goe
 
 *One row per response — does this person perceive an advantage?*
 
-**Rows:** 23,286
+**Rows:** 46,504
 
 | Column | Type | Null | Key | Description |
 |---|---|---|---|---|
@@ -220,7 +221,7 @@ The source workbook has 12 columns in a single sheet. This is where each one goe
 
 *One row per response — evaluative polarity.*
 
-**Rows:** 23,286
+**Rows:** 46,504
 
 | Column | Type | Null | Key | Description |
 |---|---|---|---|---|
@@ -267,7 +268,7 @@ The source workbook has 12 columns in a single sheet. This is where each one goe
 
 *Provenance for every ingest and classification run.*
 
-**Rows:** 2
+**Rows:** 3
 
 | Column | Type | Null | Key | Description |
 |---|---|---|---|---|
@@ -282,6 +283,21 @@ The source workbook has 12 columns in a single sheet. This is where each one goe
 | `n_rows_in` | INTEGER | yes |  | Rows read. |
 | `n_rows_out` | INTEGER | yes |  | Rows written. |
 | `notes` | TEXT | yes |  | Free text. |
+
+### `response_aspect_sentiment`
+
+*Sentiment toward EACH category a response mentions (e.g. positive about co-op, negative about cost).*
+
+**Rows:** 0
+
+| Column | Type | Null | Key | Description |
+|---|---|---|---|---|
+| `response_id` | INTEGER | no | PK | Which response. |
+| `theme_code` | TEXT | no | PK | Which category the sentiment is about. |
+| `sentiment` | TEXT | no |  | `positive` / `neutral` / `negative` toward that category. |
+| `method` | TEXT | no |  | Method that produced it (e.g. `llm`). |
+| `model_version` | TEXT | no | PK | Method version. |
+| `run_id` | INTEGER | yes |  | Provenance link. |
 
 ## 4. Views
 
