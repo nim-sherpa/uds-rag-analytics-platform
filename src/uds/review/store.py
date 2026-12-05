@@ -279,18 +279,22 @@ EXPORT_FIELDS = ["respondent_id", "question_id", "annotator", "stance", "sentime
                  "themes", "aspects", "hard_case", "note", "mode", "labeled_at"]
 
 
-def export_labels(conn, annotator: str, out_dir: Path | None = None) -> Path:
+def export_labels(conn, annotator: str | None, out_dir: Path | None = None) -> Path:
     """
     Write one annotator's labels to CSV: IDs and labels ONLY, never response
     text. (The free-text 'note' is included; keep notes free of quotes.)
+    annotator='adjudicated' exports the final agreed labels; None exports all.
     """
     out_dir = out_dir or config.review_db_path().parent / "exports"
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    path = out_dir / f"labels_{annotator}_{stamp}.csv"
-    rows = conn.execute(
-        f"SELECT {', '.join(EXPORT_FIELDS)} FROM reference_label WHERE annotator=? "
-        "ORDER BY respondent_id", (annotator,)).fetchall()
+    path = out_dir / f"labels_{annotator or 'all'}_{stamp}.csv"
+    sql = f"SELECT {', '.join(EXPORT_FIELDS)} FROM reference_label"
+    args: tuple = ()
+    if annotator is not None:
+        sql += " WHERE annotator=?"
+        args = (annotator,)
+    rows = conn.execute(sql + " ORDER BY annotator, respondent_id", args).fetchall()
     with path.open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(EXPORT_FIELDS)

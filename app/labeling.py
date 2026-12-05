@@ -405,10 +405,23 @@ def page_export() -> None:
              "imports all the files here. Every machine must have the same sample: "
              "same source file and same project version, so the same people "
              "get the same items.")
-    if st.button(f"Export {NAMES.get(who, who)}'s labels"):
-        path = store.export_labels(rev, who)
-        st.success(f"Saved {path}")
-        st.download_button("Download CSV", path.read_bytes(), file_name=path.name)
+    choices = {who: f"{NAMES.get(who, who)}'s labels",
+               store.ADJUDICATED: "Adjudicated (final agreed) labels",
+               None: "All labels (everyone + adjudicated)"}
+    pick = st.radio("What to export", list(choices), format_func=choices.get,
+                    key="export_pick")
+    n = rev.execute("SELECT COUNT(*) FROM reference_label" +
+                    ("" if pick is None else " WHERE annotator=?"),
+                    () if pick is None else (pick,)).fetchone()[0]
+    st.caption(f"{n} label(s) to export.")
+    if n:
+        path = store.export_labels(rev, pick)
+        st.download_button("Download CSV", path.read_bytes(), file_name=path.name,
+                           mime="text/csv")
+        st.caption(f"Also saved on this machine: {path}")
+    else:
+        st.info("Nothing to export yet for this choice. If adjudication was done "
+                "on another computer, export from that computer.")
     up = st.file_uploader("Import a labels CSV", type=["csv"])
     if up is not None and st.button("Import"):
         tmp = config.review_db_path().parent / "exports" / f"import_{up.name}"
