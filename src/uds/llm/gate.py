@@ -63,6 +63,6 @@ def check(provider: str, conn: sqlite3.Connection) -> str:
     raise DataProtectionError(
         f"Refusing to send REAL survey responses to the cloud provider {provider!r}. "
         "This needs written UDS approval (classification.llm.approval_on_file: true) "
-        f"and {provider!r} listed in approved_cloud_providers, on a tier that does "
-        "not use prompts for training. Use the local provider (ollama) instead, "
-        "or run on a synthetic dataset.")
+        f"and {provider!r} listed in approved_cloud_providers, on a billing-enabled "
+        "(paid) tier that does not use prompts for training. Until then, run it "
+        "on a synthetic dataset (python scripts/make_demo_data.py).")

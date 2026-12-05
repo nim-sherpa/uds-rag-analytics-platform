@@ -180,8 +180,10 @@ classification:
   # AI (LLM) labeling - see src/uds/llm/ and src/uds/classify/llm_labeler.py.
   # Decided 2026-11-30: the AI model is the candidate method to beat the
   # rules; VADER and transformer baselines were dropped by the project lead.
+  # Decided 2026-12-05: the AI model is Gemini Flash-Lite (project lead).
+  # Ollama is kept in code as an option but not used.
   llm:
-    provider: "ollama"          # ollama (local) | gemini (cloud) | fake (tests)
+    provider: "gemini"          # gemini (cloud) | ollama (local) | fake (tests)
     batch_size: 10              # responses per request
     prompt_version: "1"         # bump when config/prompts/label_v*.md changes
     providers:
@@ -193,7 +195,7 @@ classification:
       gemini:
         location: cloud
         url: "https://generativelanguage.googleapis.com/v1beta"
-        model: "gemini-2.5-flash"   # check current model names in AI Studio
+        model: "gemini-3.5-flash-lite"   # pinned ID (GA); check AI Studio for newer
         api_key_env: "GEMINI_API_KEY"   # read from the environment or .env
         requests_per_minute: 8      # stay under free-tier limits
     # DATA PROTECTION GATE (enforced in src/uds/llm/gate.py):

@@ -98,6 +98,16 @@ class TestGate:
         patched["classification"]["llm"]["approved_cloud_providers"] = ["gemini"]
         assert "approval" in gate.check("gemini", _db_with(tmp_path, 0))
 
+    def test_gate_runs_before_the_api_key_is_looked_up(self, tmp_path, monkeypatch):
+        # Real (non-synthetic) data + no key: the refusal must be about data
+        # protection, never "missing key" - so adding a key can't bypass it.
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        monkeypatch.setattr(providers, "_load_dotenv", lambda: None)
+        from uds import db
+        monkeypatch.setattr(db, "connect", lambda *a, **k: _db_with(tmp_path, 0))
+        with pytest.raises(gate.DataProtectionError):
+            llm_labeler.label("gemini", "reference", verbose=False)
+
     def test_real_pgds_config_is_not_synthetic(self):
         from uds import dataset
         assert dataset.load_spec().synthetic is False

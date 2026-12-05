@@ -176,6 +176,12 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
 
 ## 7. Open decisions and dependencies
 
+### Decided 2026-12-05
+- **AI model: Gemini Flash-Lite** (`gemini-3.5-flash-lite`), replacing the
+  local Ollama plan. Real responses go to it only after UDS's written
+  approval, on a billing-enabled (paid) Google project; until then it runs
+  on synthetic data only. The data-protection gate enforces this.
+
 ### Decided 2026-11-30 (Phase 3b)
 - **VADER and transformer sentiment baselines dropped** (project lead). The
   methods compared against the team's labels are: rules (baseline), the AI

@@ -236,8 +236,9 @@ def label(provider_name: str | None = None, scope: str = "reference",
     """Label responses with the AI model and store the results."""
     llm_cfg = config.settings()["classification"]["llm"]
     uds = db.connect()
+    # Gate FIRST: a refusal must never depend on whether a key happens to exist.
+    reason = gate.check(provider_name or llm_cfg["provider"], uds)   # raises if not allowed
     provider = get_provider(provider_name)
-    reason = gate.check(provider.name, uds)          # raises if not allowed
     version = model_version_for(provider)
     review_threshold = config.settings()["classification"]["review_threshold"]
     codes = {t["code"] for t in themes()}
