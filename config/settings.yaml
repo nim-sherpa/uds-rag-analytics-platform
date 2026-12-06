@@ -198,6 +198,18 @@ classification:
         model: "gemini-3.5-flash-lite"   # pinned ID (GA); check AI Studio for newer
         api_key_env: "GEMINI_API_KEY"   # read from the environment or .env
         requests_per_minute: 8      # stay under free-tier limits
+    # GUARDRAILS for CLOUD providers (local providers keep text on this machine).
+    # Applied before anything is sent; see src/uds/classify/llm_labeler.py.
+    # Respondent IDs and demographics are never sent in any case.
+    guardrails:
+      redact_names: true            # replace people's names with [NAME] (local spaCy model)
+      name_model: "en_core_web_sm"  # if it isn't installed, the run stops instead of sending
+      keep_terms: ["Northeastern", "Khoury", "Husky", "Huskies", "Boston"]  # never redact these
+      hold_back_flagged: true       # don't send responses the personal-details scan flagged
+    # Every request is recorded in a send log (IDs and counts, never text):
+    #   python scripts/show_send_log.py
+    # Preview exactly what would be sent, sending nothing:
+    #   python scripts/run_llm_label.py --dry-run
     # DATA PROTECTION GATE (enforced in src/uds/llm/gate.py):
     # A CLOUD provider may receive REAL survey responses only when BOTH are
     # true. Otherwise it is limited to datasets marked `synthetic: true`.

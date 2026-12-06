@@ -117,7 +117,9 @@ python scripts/run_build.py --validate-only   # check the file, write nothing
 python scripts/run_build.py                   # build the database
 python scripts/run_classify.py                # label stance, themes, sentiment
 python scripts/run_ml.py                      # ML classifier (TF-IDF + logistic regression)
+python scripts/run_llm_label.py --dry-run     # preview exactly what would be sent; sends nothing
 python scripts/run_llm_label.py               # AI labeling (Gemini Flash-Lite; see data gate)
+python scripts/show_send_log.py               # record of every request sent to an AI model
 python scripts/run_evaluate.py                # score every method against the team's labels
 python scripts/run_sample.py                  # draw the human reference sample
 streamlit run app/labeling.py                 # label it (local only)
@@ -235,6 +237,13 @@ substitute a proxy and it does not estimate.
   it runs only on datasets marked `synthetic: true`. Real data also needs a
   billing-enabled (paid) Google project: the free tier may use prompts to
   improve Google's products.
+- Before anything goes to a cloud model, **guardrails** apply
+  (`classification.llm.guardrails`): responses flagged by the personal-details
+  scan are held back; the rest are scrubbed of emails, phones, IDs, links and
+  people's names (a local spaCy model; organisations and places are kept);
+  and every request is written to a send log with IDs and counts only. Name
+  detection needs `spacy` and its `en_core_web_sm` model (see
+  `requirements.txt`); without them a cloud run stops instead of sending.
 - LLM-based classification is **off by default**. Sending verbatims to an
   external API requires written approval from UDS; see `classification.llm`
   in `config/settings.yaml`.

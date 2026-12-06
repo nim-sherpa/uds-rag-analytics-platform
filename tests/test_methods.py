@@ -299,3 +299,128 @@ class TestML:
             "SELECT respondent_id, question_id, response_id FROM response")}
         rows = ml._training_rows(uds, rev, "human")
         assert not any(rid[r["response_id"]] in test_keys for r in rows)
+
+
+# ---------------------------------------------------------------------------
+# Guardrails before text goes to a cloud provider
+# ---------------------------------------------------------------------------
+
+class TestNameRedaction:
+    def test_free_standing_names_replaced_orgs_and_places_kept(self):
+        from uds import pii
+        out, n = pii.redact_names(["I worked with Sarah Chen at Fidelity in Boston.",
+                                   "Northeastern co-op was great"])
+        assert "Sarah" not in out[0] and "[NAME]" in out[0]
+        assert "Fidelity" in out[0] and "Boston" in out[0]
+        assert out[1] == "Northeastern co-op was great" and n == 1
+
+    def test_keep_terms_are_never_redacted(self):
+        from uds import pii
+        out, _ = pii.redact_names(["Talk to Sarah"], keep=("sarah",))
+        assert out == ["Talk to Sarah"]
+
+    def test_scrub_for_cloud_does_patterns_then_names(self):
+        from uds import pii
+        out, counts = pii.scrub_for_cloud(["Email jane.doe@gmail.com, Professor Lee or Sarah"])
+        assert out == ["Email [EMAIL], [NAME] or [NAME]"]
+        assert counts == {"patterns": 2, "names": 1}
+
+
+@pytest.fixture
+def cloud_env(demo, monkeypatch, tmp_path):
+    """A private copy of the demo with planted personal details, and a stand-in
+    model that reports itself as a CLOUD provider (so guardrails apply)."""
+    import shutil
+    for f in ("uds.db", "review.db"):
+        shutil.copy(demo / f, tmp_path / f)
+    monkeypatch.setenv("UDS_DB_PATH", str(tmp_path / "uds.db"))
+    monkeypatch.setenv("UDS_REVIEW_DB_PATH", str(tmp_path / "review.db"))
+    monkeypatch.setenv("UDS_REPORTS_DIR", str(tmp_path / "reports"))
+    monkeypatch.setenv("UDS_LLM_CACHE_PATH", str(tmp_path / "cache" / "llm_cache.db"))
+    monkeypatch.setattr(providers, "FAKE_LOCATION", "cloud")
+    c = sqlite3.connect(tmp_path / "uds.db")
+    rev = sqlite3.connect(tmp_path / "review.db")
+    sample = rev.execute("SELECT respondent_id, question_id FROM reference_item ORDER BY seq").fetchall()
+    ids = [c.execute("SELECT response_id FROM response WHERE respondent_id=? AND question_id=? "
+                     "AND is_analyzable=1", k).fetchone() for k in sample]
+    ids = [i[0] for i in ids if i]
+    flagged, named = ids[0], ids[1]
+    # A flagged response (email) must be held back entirely ...
+    c.execute("UPDATE response SET clean_text=?, text_hash='planted-1' WHERE response_id=?",
+              ("Yes, co-op. Reach me at planted.person@example.com", flagged))
+    c.execute("INSERT INTO pii_flag VALUES (?, 'email', 1)", (flagged,))
+    # ... and an unflagged one with a free-standing name must be scrubbed.
+    c.execute("UPDATE response SET clean_text=?, text_hash='planted-2' WHERE response_id=?",
+              ("Yes, co-op with Sarah Chen was the best part", named))
+    c.commit()
+    return {"dir": tmp_path, "flagged": flagged, "named": named}
+
+
+class TestCloudGuardrails:
+    def test_flagged_held_back_names_scrubbed_and_every_request_logged(self, cloud_env, monkeypatch):
+        calls: list = []
+        monkeypatch.setattr(providers, "FAKE_RESPONDER", keyword_responder(calls))
+        s = llm_labeler.label("fake", "reference", verbose=False)
+        sent = "\n".join(calls)
+        assert "planted.person" not in sent and "Reach me" not in sent     # held back
+        assert "Sarah" not in sent and "co-op with [NAME]" in sent         # scrubbed
+        assert s["held_back"] == 1 and s["names_redacted"] >= 1
+        assert s["labeled"] == s["responses"] - 1
+        log = llm_labeler.send_log()
+        assert len(log) == len(calls)                                       # one row per request
+        logged = {i for r in log for i in json.loads(r["response_ids"])}
+        assert cloud_env["named"] in logged and cloud_env["flagged"] not in logged
+        assert all(r["location"] == "cloud" for r in log)
+        # the log holds IDs and counts only, never text
+        dump = json.dumps(log)
+        assert "co-op" not in dump and "Sarah" not in dump
+
+    def test_dry_run_sends_nothing_and_writes_what_would_be_sent(self, cloud_env, monkeypatch):
+        calls: list = []
+        monkeypatch.setattr(providers, "FAKE_RESPONDER", keyword_responder(calls))
+        c = sqlite3.connect(cloud_env["dir"] / "uds.db")
+        q = "SELECT COUNT(*) FROM response_stance WHERE method='llm'"
+        before = c.execute(q).fetchone()[0]
+        s = llm_labeler.label("fake", "reference", verbose=False, dry_run=True)
+        assert calls == [] and llm_labeler.send_log() == []
+        preview = Path(s["preview_file"]).read_text(encoding="utf-8")
+        assert "co-op with [NAME]" in preview and "Sarah" not in preview
+        assert "planted.person" not in preview
+        assert str(cloud_env["dir"]) in s["preview_file"]        # stays beside the cache
+        assert c.execute(q).fetchone()[0] == before            # nothing stored
+
+    def test_dry_run_reports_a_refusal_instead_of_raising(self, tmp_path, monkeypatch):
+        from uds import db
+        monkeypatch.setattr(db, "connect", lambda *a, **k: _db_with(tmp_path, 0))
+        monkeypatch.setattr(llm_labeler, "_targets", lambda *a, **k: [])
+        monkeypatch.setenv("UDS_LLM_CACHE_PATH", str(tmp_path / "llm_cache.db"))
+        conn = _db_with(tmp_path, 0)
+        conn.execute("CREATE TABLE question (question_id, question_text)")
+        conn.execute("CREATE TABLE pii_flag (response_id)")
+        monkeypatch.setattr(db, "connect", lambda *a, **k: conn)
+        s = llm_labeler.label("gemini", "reference", verbose=False, dry_run=True)
+        assert "REFUSED" in s["gate"]
+
+    def test_missing_name_model_stops_before_anything_is_sent(self, cloud_env, monkeypatch):
+        from uds import pii
+        calls: list = []
+        monkeypatch.setattr(providers, "FAKE_RESPONDER", keyword_responder(calls))
+        patched = copy.deepcopy(config.settings())
+        patched["classification"]["llm"]["guardrails"]["name_model"] = "no_such_model_xx"
+        monkeypatch.setattr(config, "settings", lambda: patched)
+        monkeypatch.setattr(pii, "_NLP", None)
+        with pytest.raises(pii.NameModelMissing):
+            llm_labeler.label("fake", "reference", verbose=False)
+        assert calls == []
+        monkeypatch.setattr(pii, "_NLP", None)     # don't leak the failed state
+
+    def test_local_provider_is_not_scrubbed_or_held_back(self, cloud_env, monkeypatch):
+        monkeypatch.setattr(providers, "FAKE_LOCATION", "local")
+        calls: list = []
+        monkeypatch.setattr(providers, "FAKE_RESPONDER", keyword_responder(calls))
+        s = llm_labeler.label("fake", "reference", verbose=False)
+        assert s["held_back"] == 0 and "Sarah Chen" in "\n".join(calls)
+
+    def test_settings_have_guardrails_on(self):
+        g = llm_labeler.guardrails()
+        assert g["redact_names"] and g["hold_back_flagged"]

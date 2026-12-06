@@ -33,7 +33,8 @@ def llm_settings() -> dict:
 
 def provider_location(provider: str) -> str:
     if provider == "fake":
-        return "local"
+        from .providers import FAKE_LOCATION
+        return FAKE_LOCATION
     try:
         return llm_settings()["providers"][provider]["location"]
     except KeyError:

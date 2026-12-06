@@ -132,6 +132,7 @@ def _gemini(cfg: dict) -> Provider:
 
 # --- fake provider for tests -------------------------------------------------
 FAKE_RESPONDER: Callable[[str, str, dict], str] | None = None
+FAKE_LOCATION = "local"      # tests set "cloud" to exercise the cloud guardrails
 
 
 def _fake(_: dict) -> Provider:
@@ -139,7 +140,7 @@ def _fake(_: dict) -> Provider:
         if FAKE_RESPONDER is None:
             raise ProviderError("fake provider has no responder set")
         return FAKE_RESPONDER(system, user, schema)
-    return Provider("fake", "fake-1", "local", call)
+    return Provider("fake", "fake-1", FAKE_LOCATION, call)
 
 
 def get_provider(name: str | None = None) -> Provider:

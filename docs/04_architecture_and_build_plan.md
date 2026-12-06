@@ -181,6 +181,20 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
   local Ollama plan. Real responses go to it only after UDS's written
   approval, on a billing-enabled (paid) Google project; until then it runs
   on synthetic data only. The data-protection gate enforces this.
+- **Guardrails before anything goes to a cloud model** (project lead). On top
+  of the gate and "text only, no IDs or demographics": (1) people's names are
+  replaced with [NAME] by a local spaCy model, in addition to the existing
+  pattern scrub (emails, phones, IDs, links, titled names); organisations and
+  places are kept because they carry meaning for the Brand category; if the
+  name model is missing the run stops instead of sending. (2) Responses the
+  personal-details scan flagged are held back and keep their rules labels.
+  (3) Every request is recorded in a send log (IDs and counts, never text;
+  `scripts/show_send_log.py`). (4) `--dry-run` writes the exact text that
+  would be sent to a local file and sends nothing. Not adopted: a per-run
+  cap and length trimming.
+- **UDS approval for Gemini** was given verbally in a team meeting (reported
+  by the project lead, 2026-12-05). A short written confirmation from UDS is
+  recommended for the record before `approval_on_file` is switched on.
 
 ### Decided 2026-11-30 (Phase 3b)
 - **VADER and transformer sentiment baselines dropped** (project lead). The

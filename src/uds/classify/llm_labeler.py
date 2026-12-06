@@ -11,7 +11,11 @@ How it works
      rebuilding uds.db doesn't lose AI labels.
   3. Responses go to the model in batches with short local ids (r1, r2, ...).
      No respondent IDs or demographics are sent, only the text. For cloud
-     providers the text is first scrubbed of likely personal details.
+     providers, guardrails apply first (classification.llm.guardrails):
+     responses the personal-details scan flagged are held back, and the rest
+     are scrubbed of emails, phones, IDs, links and people's names (a local
+     name model). Every request is recorded in a send log (IDs and counts
+     only), and --dry-run writes what WOULD be sent to a local file instead.
   4. The model must answer in a fixed JSON shape (enforced by a schema).
      Every result is then checked in code: allowed values only, known
      categories only, and every quote must appear in the response.
@@ -195,11 +199,23 @@ def cache_path() -> Path:
 
 
 def _cache() -> sqlite3.Connection:
-    c = sqlite3.connect(cache_path())
+    path = cache_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    c = sqlite3.connect(path)
     c.execute("""CREATE TABLE IF NOT EXISTS llm_cache (
                    model_version TEXT NOT NULL, text_hash TEXT NOT NULL,
                    result TEXT NOT NULL, created_at TEXT NOT NULL,
                    PRIMARY KEY (model_version, text_hash))""")
+    # Send log: one row per request to a model, written BEFORE the request.
+    # IDs and counts only, never response text. Kept here (not in uds.db) so
+    # it survives rebuilds of the analytical database.
+    c.execute("""CREATE TABLE IF NOT EXISTS llm_send_log (
+                   log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   sent_at TEXT NOT NULL, run_id INTEGER, provider TEXT NOT NULL,
+                   model TEXT NOT NULL, location TEXT NOT NULL, model_version TEXT NOT NULL,
+                   gate_reason TEXT, question_id TEXT, n_texts INTEGER NOT NULL,
+                   n_responses INTEGER NOT NULL, response_ids TEXT NOT NULL,
+                   names_redacted INTEGER NOT NULL, patterns_redacted INTEGER NOT NULL)""")
     return c
 
 
@@ -208,9 +224,29 @@ def _cache() -> sqlite3.Connection:
 # ---------------------------------------------------------------------------
 
 def model_version_for(provider: Provider) -> str:
+    return _version(provider.name, provider.model)
+
+
+def _version(provider_name: str, model: str) -> str:
     v = config.settings()["classification"]["llm"]["prompt_version"]
-    model = re.sub(r"[^A-Za-z0-9.]+", "_", provider.model)
-    return f"llm-{provider.name}-{model}-p{v}"
+    model = re.sub(r"[^A-Za-z0-9.]+", "_", model)
+    return f"llm-{provider_name}-{model}-p{v}"
+
+
+def guardrails() -> dict:
+    """Protections applied before text goes to a CLOUD provider (settings, with safe defaults)."""
+    g = config.settings()["classification"]["llm"].get("guardrails") or {}
+    return {
+        "redact_names": bool(g.get("redact_names", True)),
+        "name_model": g.get("name_model", "en_core_web_sm"),
+        "keep_terms": tuple(g.get("keep_terms") or ()),
+        "hold_back_flagged": bool(g.get("hold_back_flagged", True)),
+    }
+
+
+def _flagged_ids(uds: sqlite3.Connection) -> set[int]:
+    """Responses the build-time personal-details scan flagged (any type)."""
+    return {r[0] for r in uds.execute("SELECT DISTINCT response_id FROM pii_flag")}
 
 
 def _targets(uds: sqlite3.Connection, scope: str, limit: int | None) -> list[sqlite3.Row]:
@@ -231,15 +267,59 @@ def _targets(uds: sqlite3.Connection, scope: str, limit: int | None) -> list[sql
     return rows[:limit] if limit else rows
 
 
+def _log_send(cache: sqlite3.Connection, **f) -> int:
+    """Record one request BEFORE it is made: IDs and counts only, never text."""
+    cur = cache.execute(
+        """INSERT INTO llm_send_log (sent_at, run_id, provider, model, location,
+               model_version, gate_reason, question_id, n_texts, n_responses,
+               response_ids, names_redacted, patterns_redacted)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (db.now_iso(), f["run_id"], f["provider"], f["model"], f["location"],
+         f["version"], f["gate"], f["qid"], f["n_texts"], len(f["response_ids"]),
+         json.dumps(sorted(f["response_ids"])), f["names"], f["patterns"]))
+    cache.commit()
+    return cur.lastrowid
+
+
+def send_log(limit: int | None = None) -> list[dict]:
+    """The send log, newest first (for scripts/show_send_log.py)."""
+    c = _cache()
+    c.row_factory = sqlite3.Row
+    sql = "SELECT * FROM llm_send_log ORDER BY log_id DESC"
+    rows = c.execute(sql + (f" LIMIT {int(limit)}" if limit else "")).fetchall()
+    return [dict(r) for r in rows]
+
+
 def label(provider_name: str | None = None, scope: str = "reference",
-          limit: int | None = None, verbose: bool = True) -> dict:
-    """Label responses with the AI model and store the results."""
+          limit: int | None = None, verbose: bool = True, dry_run: bool = False) -> dict:
+    """
+    Label responses with the AI model and store the results.
+
+    dry_run=True sends NOTHING: it writes the exact (scrubbed) text that would
+    be sent to a local CSV under data/cache/dry_runs/ so it can be checked
+    first, and reports whether the data-protection gate would allow a real run.
+    """
     llm_cfg = config.settings()["classification"]["llm"]
+    name = provider_name or llm_cfg["provider"]
     uds = db.connect()
+    location = gate.provider_location(name)
     # Gate FIRST: a refusal must never depend on whether a key happens to exist.
-    reason = gate.check(provider_name or llm_cfg["provider"], uds)   # raises if not allowed
-    provider = get_provider(provider_name)
-    version = model_version_for(provider)
+    if dry_run:
+        try:
+            reason = gate.check(name, uds)
+        except gate.DataProtectionError:
+            reason = "a real run would be REFUSED by the data-protection gate"
+        provider = None
+        model = "fake-1" if name == "fake" else llm_cfg["providers"][name]["model"]
+    else:
+        reason = gate.check(name, uds)                    # raises if not allowed
+        provider = get_provider(provider_name)
+        model = provider.model
+    version = _version(name, model)
+    cloud = location == "cloud"
+    guards = guardrails()
+    if cloud and guards["redact_names"]:
+        pii._name_model(guards["name_model"])            # fail closed if missing
     review_threshold = config.settings()["classification"]["review_threshold"]
     codes = {t["code"] for t in themes()}
 
@@ -254,51 +334,104 @@ def label(provider_name: str | None = None, scope: str = "reference",
     cached = {h: Result.from_json(r) for h, r in cache.execute(
         "SELECT text_hash, result FROM llm_cache WHERE model_version=?", (version,))}
 
+    # Guardrail: responses the personal-details scan flagged are never sent to
+    # a cloud provider. They keep their rules-based labels.
+    held = set()
+    if cloud and guards["hold_back_flagged"]:
+        flagged = _flagged_ids(uds)
+        held = {r["response_id"] for r in rows if r["response_id"] in flagged}
+
     # One model call per distinct text (per question).
     todo: dict[tuple[str, str], str] = {}
+    ids_for: dict[tuple[str, str], list[int]] = {}
     for r in rows:
+        if r["response_id"] in held:
+            continue
         key = (r["question_id"], r["text_hash"])
-        if r["text_hash"] not in cached and key not in todo:
-            todo[key] = r["clean_text"]
+        if r["text_hash"] not in cached:
+            todo.setdefault(key, r["clean_text"])
+            ids_for.setdefault(key, []).append(r["response_id"])
+
+    # Guardrail: scrub every text before it may leave this machine.
+    keys = list(todo)
+    if cloud:
+        scrubbed, _ = pii.scrub_for_cloud([todo[k] for k in keys], names=guards["redact_names"],
+                                          model=guards["name_model"], keep=guards["keep_terms"])
+    else:
+        scrubbed = [todo[k] for k in keys]
+    sent_text = dict(zip(keys, scrubbed))
+
+    stats = {"model_version": version, "provider": name, "location": location,
+             "gate": reason, "dry_run": dry_run, "responses": len(rows),
+             "held_back": len(held), "distinct_texts_sent": 0,
+             "from_cache": sum(1 for r in rows if r["text_hash"] in cached),
+             "names_redacted": 0, "patterns_redacted": 0,
+             "failed": 0, "unverified_quotes": 0, "batches": 0, "problems": []}
+
+    bs = int(llm_cfg.get("batch_size", 10))
+    batches = []        # (question_id, {local id: key})
+    for qid in sorted({k[0] for k in keys}):
+        q_keys = [k for k in keys if k[0] == qid]
+        for i in range(0, len(q_keys), bs):
+            batches.append((qid, {f"r{n + 1}": k for n, k in enumerate(q_keys[i:i + bs])}))
+    for k in keys:
+        if cloud:
+            stats["patterns_redacted"] += sum(pii.scan(todo[k]).values())
+            stats["names_redacted"] += sent_text[k].count(pii.PLACEHOLDERS["person_name"]) - \
+                pii.scrub(todo[k]).count(pii.PLACEHOLDERS["person_name"])
+
+    if dry_run:
+        stats["preview_file"] = str(_write_preview(batches, sent_text, ids_for, version))
+        stats["batches"] = len(batches)
+        stats["would_send_texts"] = len(keys)
+        uds.close()
+        if verbose:
+            print(f"DRY RUN, nothing sent. {len(keys)} distinct texts in {len(batches)} "
+                  f"request(s) would go to {name} ({location}); {len(held)} flagged "
+                  f"response(s) held back; {stats['names_redacted']} name(s) and "
+                  f"{stats['patterns_redacted']} other detail(s) redacted.\n"
+                  f"Gate: {reason}\nPreview (local, contains response text): "
+                  f"{stats['preview_file']}")
+        return stats
 
     run_id = db.start_run(uds, stage="classify", method="llm", model_version=version,
                           source_file=str(config.db_path()),
                           notes=f"AI labeling ({scope}); gate: {reason}")
-    stats = {"model_version": version, "provider": provider.name, "gate": reason,
-             "responses": len(rows), "distinct_texts_sent": 0, "from_cache": 0,
-             "failed": 0, "unverified_quotes": 0, "batches": 0, "problems": []}
-    stats["from_cache"] = len(rows) - sum(1 for r in rows if r["text_hash"] not in cached)
+    log = dict(run_id=run_id, provider=name, model=model, location=location,
+               version=version, gate=reason)
 
-    bs = int(llm_cfg.get("batch_size", 10))
-    items = list(todo.items())
-    for qid in sorted({k[0] for k, _ in items}):
+    def call(qid, local):
+        send = {rid: sent_text[k] for rid, k in local.items()}
+        resp_ids = [i for k in local.values() for i in ids_for[k]]
+        _log_send(cache, qid=qid, n_texts=len(send), response_ids=resp_ids,
+                  names=sum(s.count(pii.PLACEHOLDERS["person_name"]) for s in send.values())
+                  if cloud else 0,
+                  patterns=sum(sum(pii.scan(todo[k]).values()) for k in local.values())
+                  if cloud else 0, **log)
+        return _call_and_parse(provider, system, send, codes)
+
+    for qid, local in batches:
         system = build_system_prompt(qtext.get(qid, ""), notes)
-        q_items = [(k, t) for k, t in items if k[0] == qid]
-        for i in range(0, len(q_items), bs):
-            chunk = q_items[i:i + bs]
-            local = {f"r{n + 1}": (k, t) for n, (k, t) in enumerate(chunk)}
-            send = {rid: (pii.scrub(t) if provider.location == "cloud" else t)
-                    for rid, (k, t) in local.items()}
-            results, problems = _call_and_parse(provider, system, send, codes)
-            # Retry anything missing one at a time (small batches fail less).
-            for rid in [r for r in local if r not in results]:
-                one, p2 = _call_and_parse(provider, system, {rid: send[rid]}, codes)
-                results.update(one)
-                problems += p2
-            stats["batches"] += 1
-            stats["problems"] += problems[:5]
-            for rid, (k, t) in local.items():
-                if rid in results:
-                    res = results[rid]
-                    cache.execute("INSERT OR REPLACE INTO llm_cache VALUES (?,?,?,?)",
-                                  (version, k[1], res.to_json(), db.now_iso()))
-                    cached[k[1]] = res
-                    stats["distinct_texts_sent"] += 1
-                else:
-                    stats["failed"] += 1
-            cache.commit()
-            if verbose:
-                print(f"  batch {stats['batches']}: {len(results)}/{len(local)} ok", flush=True)
+        results, problems = call(qid, local)
+        # Retry anything missing one at a time (small batches fail less).
+        for rid in [r for r in local if r not in results]:
+            one, p2 = call(qid, {rid: local[rid]})
+            results.update(one)
+            problems += p2
+        stats["batches"] += 1
+        stats["problems"] += problems[:5]
+        for rid, k in local.items():
+            if rid in results:
+                res = results[rid]
+                cache.execute("INSERT OR REPLACE INTO llm_cache VALUES (?,?,?,?)",
+                              (version, k[1], res.to_json(), db.now_iso()))
+                cached[k[1]] = res
+                stats["distinct_texts_sent"] += 1
+            else:
+                stats["failed"] += 1
+        cache.commit()
+        if verbose:
+            print(f"  batch {stats['batches']}: {len(results)}/{len(local)} ok", flush=True)
 
     _store(uds, rows, cached, version, run_id, review_threshold, codes, stats)
     labeled = sum(1 for r in rows if r["text_hash"] in cached)
@@ -309,8 +442,28 @@ def label(provider_name: str | None = None, scope: str = "reference",
         print(f"AI labeling done: {labeled}/{len(rows)} labeled with {version} "
               f"({stats['distinct_texts_sent']} new model results, "
               f"{stats['from_cache']} from cache, {stats['failed']} failed, "
-              f"{stats['unverified_quotes']} unverifiable quotes dropped)")
+              f"{stats['unverified_quotes']} unverifiable quotes dropped, "
+              f"{stats['held_back']} flagged response(s) held back, "
+              f"{stats['names_redacted']} name(s) redacted). "
+              "Every request is in the send log: python scripts/show_send_log.py")
     return stats
+
+
+def _write_preview(batches, sent_text, ids_for, version) -> Path:
+    """Local CSV of exactly what a real run would send. Stays under data/ (git-ignored)."""
+    import csv
+    from datetime import datetime
+    out = cache_path().parent / "dry_runs"
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"llm_dry_run_{datetime.now().strftime('%Y%m%d-%H%M%S')}.csv"
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["request", "question_id", "local_id", "response_ids",
+                    "model_version", "text_as_sent"])
+        for n, (qid, local) in enumerate(batches, 1):
+            for rid, k in local.items():
+                w.writerow([n, qid, rid, " ".join(map(str, ids_for[k])), version, sent_text[k]])
+    return path
 
 
 def _call_and_parse(provider, system, send, codes):
