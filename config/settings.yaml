@@ -132,8 +132,8 @@ field_availability:
       be answered as written. IPEDS_RACE_NAME contains the value
       "Non-Resident Alien", which is an IPEDS race/ethnicity reporting
       category and is NOT a citizenship indicator. It must NOT be silently
-      substituted. Using it as an approximation requires explicit written
-      client approval; see docs/01_data_readiness_report.md.
+      substituted. Decided 2026-12-05 (project lead, for UDS): report
+      citizenship as "Not available"; no stand-in is used.
 
   international_status:
     available: false
@@ -164,7 +164,7 @@ classification:
   taxonomy_file: "config/taxonomy.yaml"
 
   # HOW SENTIMENT IS DEFINED - a methodological choice that changes the
-  # headline number. CONFIRM THIS WITH UDS.
+  # headline number. Decided 2026-12-05 (project lead, for UDS): "evaluative".
   #   "evaluative" (default) - polarity of the judgment about whether NU
   #       students have an advantage. Valence words decide when present;
   #       otherwise the respondent's stance supplies the polarity, because
@@ -216,8 +216,11 @@ classification:
     # COMPLIANCE: the verbatims are confidential student data covered by an
     # NDA. Written approval from UDS / the Office of the Provost is required,
     # and free tiers that may use prompts for training must not be used.
-    approval_on_file: false
-    approved_cloud_providers: []    # e.g. ["gemini"] once approved
+    # Approved 2026-12-05: UDS approved AI processing of the responses with
+    # Gemini (confirmed by the project lead). The key in .env must belong to
+    # a billing-enabled (paid) Google project.
+    approval_on_file: true
+    approved_cloud_providers: ["gemini"]
 
 # ---------------------------------------------------------------------------
 # HUMAN REVIEW: reference set for measuring label accuracy

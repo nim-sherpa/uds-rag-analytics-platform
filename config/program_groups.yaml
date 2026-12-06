@@ -1,0 +1,211 @@
+# ---------------------------------------------------------------------------
+# PROGRAM ROLL-UP (DRAFT, awaiting UDS approval)
+#
+# The `program` field has 671 distinct values. Most have too few responses
+# for a reliable percentage (and very small groups risk identifying people),
+# so program-level questions are answered on a roll-up instead:
+#
+#   field_group  - the subject area (about 15 groups), from the program name
+#   credential   - Bachelor's / Master's / Doctorate etc., from the degree
+#                  abbreviation at the start of the name
+#   combined     - true for combined majors ("BS Comp Sci/Business Admin");
+#                  these are grouped by their FIRST named subject
+#
+# How a program is grouped (src/uds/programs.py), first match wins:
+#   1. overrides            - exact program name -> group (judgment calls)
+#   2. credential_groups    - degree abbreviation that names the field (BSME,
+#                             MSCS, JD, PHARMD ...)
+#   3. keyword rules        - on the first named subject, in the order below
+#   4. keyword rules        - on the whole name
+#   5. college_fallback     - the respondent's college
+#
+# The review sheet for UDS lists every program with its group and the rule
+# that placed it: python scripts/run_program_groups.py
+# ---------------------------------------------------------------------------
+
+status: draft            # draft | approved  (the guard treats draft as "not yet approved")
+version: "0.1"
+min_cell_size: 30        # report a group (or group x year) only with >= this many responses
+
+groups:
+  computing_data:     "Computing, Data & Information Systems"
+  engineering:        "Engineering"
+  business:           "Business & Management"
+  nursing:            "Nursing"
+  pharmacy:           "Pharmacy & Pharmaceutical Sciences"
+  health:             "Health Sciences & Rehabilitation"
+  psychology:         "Psychology & Counseling"
+  life_sciences:      "Life Sciences"
+  physical_math_env:  "Physical Sciences, Mathematics & Environment"
+  social_sciences:    "Social Sciences, Policy & Criminal Justice"
+  humanities_comm:    "Humanities, Languages & Communication"
+  arts_media_design:  "Arts, Media, Design & Architecture"
+  law:                "Law & Legal Studies"
+  education:          "Education"
+  interdisciplinary:  "Interdisciplinary / Independent Study"
+  not_available:      "Not available"
+
+# Degree abbreviation (first word of the program name, case-insensitive)
+# -> credential. Anything with a slash between two credentials (BS/MS) is an
+# accelerated combined degree.
+credentials:
+  bachelor:      ["BS", "BA", "BFA", "BLA", "BACS", "BSBA", "BSIB", "BSN", "BSCS", "BSIS",
+                  "BSME", "BSCE", "BSEE", "BSCHE", "BSCMPE", "BSBIOE", "BSIE", "BSENVE", "BSET", "RN"]
+  master:        ["MS", "MA", "MBA", "MPS", "MPH", "MPA", "MPP", "MFA", "MARCH", "MDES", "MED",
+                  "MAT", "MLS", "LLM", "MST", "MSF", "MSA", "MSAMBA", "MSFMBA", "MSIB", "MSIS",
+                  "MSCS", "MSIA", "MSEM", "MSME", "MSCE", "MSCIVE", "MSECE", "MSECEL", "MSIE",
+                  "MSCHE", "MSBIOE", "MSENVE", "MSENES", "MSCSE", "MSTSM", "MSSBS", "MSOR",
+                  "MSTC", "MSLD", "MSCP"]
+  research_doctorate:     ["PHD"]
+  professional_doctorate: ["JD", "PHARMD", "PHARMDMPH", "DPT", "DNP", "AUD", "EDD", "DMSC", "DLP"]
+  accelerated:   ["BSNMS"]
+labels:
+  bachelor: "Bachelor's"
+  master: "Master's"
+  accelerated: "Bachelor's/Master's (accelerated)"
+  research_doctorate: "Doctorate (PhD)"
+  professional_doctorate: "Professional doctorate (JD, PharmD, DPT, DNP, EdD...)"
+  unknown: "Not available"
+
+# Degree abbreviations that already say the field.
+credential_groups:
+  computing_data:  ["MSCS", "BSCS", "BACS", "MSIA", "BSIS", "MSIS"]
+  engineering:     ["BSME", "MSME", "BSCE", "MSCE", "MSCIVE", "BSEE", "MSECE", "MSECEL", "BSCHE",
+                    "MSCHE", "BSCMPE", "BSBIOE", "MSBIOE", "BSIE", "MSIE", "BSENVE", "MSENVE",
+                    "MSENES", "MSEM", "MSCSE", "MSTSM", "MSSBS", "BSET", "MSOR"]
+  business:        ["BSBA", "BSIB", "MBA", "MSF", "MSA", "MSAMBA", "MSFMBA", "MST", "MSIB"]
+  nursing:         ["BSN", "DNP", "RN", "BSNMS"]
+  pharmacy:        ["PHARMD", "PHARMDMPH"]
+  health:          ["DPT", "AUD", "DMSC", "MPH"]
+  psychology:      ["MSCP"]
+  law:             ["JD", "LLM", "MLS", "DLP"]
+  education:       ["EDD", "MED", "MAT"]
+  arts_media_design: ["BFA", "MFA", "MARCH", "MDES", "BLA"]
+
+# Keyword rules (regular expressions, case-insensitive). ORDER MATTERS:
+# specific groups come before broad ones (e.g. nursing and pharmacy before
+# health; engineering before physical sciences).
+rules:
+  - group: interdisciplinary
+    patterns: ['student initiated', 'indep(endent)? stud', 'interdisciplinary st']
+  - group: nursing
+    patterns: ['nurs', 'primary care', 'critical care', '\bpnp\b', '\bfnp\b', '\banp\b',
+               '\bnnp\b', '\bacnp\b', 'psych-mental health', 'ped(iatrics?)? acute']
+  - group: pharmacy
+    patterns: ['pharm', 'medicinal chem', 'drug', 'nanomedicine', 'nanotechnology']
+  - group: computing_data
+    patterns: ['comp(uter)?\.? ?sci', 'data sci', 'data analytics', '\banalytics', 'cyber(?!-physical)',
+               'info(rmation)? assur', 'info(rmation)? sys', 'info(rmation)? sci', 'info(rmation)? techn',
+               'software', 'artificial intel', 'machine [il]ntel', 'informatic', 'data architecture',
+               'enterprise intel', 'network science', 'health data']
+  - group: engineering
+    patterns: ['engineer', 'enginr', '\bengr', '\bmfg\b', '\beng\b', 'robotics', 'energy sys', 'telecom', 'wireless',
+               'internet of things', 'cyber-physical', 'mechatronic', 'manufactur', 'operations? research',
+               'human factors', 'product development', 'sustain(able)? bldg', 'construction mgmt',
+               'transportation', 'power system', 'micro, mats', 'mechanic', 'thermofluid',
+               'materials? science', 'signal proc', 'geotech']
+  - group: business
+    patterns: ['business', '\bbus\b', 'bus\.', 'financ', 'accounting', '\bacct', 'marketing',
+               'entrp', 'entrepreneur', 'supply chain', 'taxation', 'commerce', '^innovation',
+               'management', '\bmgmt', '\bmgt', 'human resources', 'non-?profit', 'leadership', 'ldrshp',
+               'intl bus', 'internat(iona)?l bus']
+  - group: health
+    patterns: ['health', 'physical therap', 'physici?al therap', 'physician assist', 'speech', 'spch', 'pathol',
+               'audiolog', 'rehab', 'exercise', 'exerc', 'human movement', 'nutrition', 'respiratory',
+               'regulatory affairs', 'biomedical science', 'rwe in']
+  - group: psychology
+    patterns: ['psycholog', 'psych\b', 'psyc\b', 'counsel', 'behavior analysis', 'college stu dev']
+  - group: life_sciences
+    patterns: ['biolog', 'biochem', 'biotech', 'bioinformatic', 'neurosci', 'marine', 'ecology',
+               'cell', 'gene ']
+  - group: physical_math_env
+    patterns: ['chemistry', 'physics', 'math', 'environ', 'envr', 'geolog', 'climate', 'sustain']
+  - group: law
+    patterns: ['^law\b', 'legal']
+  - group: social_sciences
+    patterns: ['econ', 'politic', 'poli\.? sci', 'pol sci', 'politics', "int(ernationa)?l'? affairs",
+               'intl reltn', 'global stu', 'crim', 'sociolog', 'anthropolog', 'public policy',
+               'public admin', 'urban', 'security', 'resilience', 'homeland', 'strategic intel',
+               'human s(er)?v', 'human srvce', 'law and public policy', 'soc anlys', 'policy']
+  - group: humanities_comm
+    patterns: ['english', 'history', 'philosoph', 'linguist', 'journalism', 'communication',
+               'comm\.? stud?', 'com stud', 'commication', 'corp/orgn comm', 'media advocacy',
+               'media innov', 'spanish', '\basl\b', 'american sign', 'lang lit', 'asian stud',
+               'liberal stud', 'mid eastrn']
+  - group: education
+    patterns: ['educat', 'teaching', 'elementary', 'learning exp', 'higher ed']
+  - group: arts_media_design
+    patterns: ['design', 'dsgn', 'desg', 'architect', 'music', 'theatre', '\bart\b', 'arts',
+               'game', 'landscape', 'studio', 'cinema', 'media', 'visuali', 'creative', 'interaction']
+
+# Exact program name -> group. Judgment calls a rule would get wrong; UDS
+# should look at these first.
+overrides:
+  "MS Biomedical Nanotechnology": pharmacy           # Bouvé pharmaceutical sciences
+  "MS Pharmaceutical Engineering": engineering
+  "MS Business Analytics": business                   # D'Amore-McKim; analytics, but named for business
+  "MS Business Analytics - Online": business
+  "BS Behavioral Neuroscience": life_sciences          # College of Science neuroscience, not psychology
+  "BS Psychology and Education": psychology
+  "MS Health Informatics": computing_data            # informatics, though housed in Bouvé
+  "MS Health Informatics - Align": computing_data
+  "MS Health Info/Physician Assis": health            # dual degree, clinical half
+  "MS Health Info & MS Phys Asst": health
+  "PhD Personal Health Informatic": computing_data
+  "MS Regulatory Affairs (CPS)": health              # drug/device regulation
+  "MS Regulatory Affairs of Food": health
+  "BS Healthcare Admin (CPS)": health
+  "BS Health Management (CPS)": health
+  "DMSc Healthcare Leadership": health
+  "MS Respiratory Care Lead (CPS)": health
+  "MS Engineering & Public Policy": engineering
+  "MS Environment Sci/Public Poli": physical_math_env
+  "MS Environmental Sci & Policy": physical_math_env
+  "MS Urban Informatics": computing_data
+  "MS Game Science and Design": arts_media_design
+  "MS Project Management (CPS)": business
+  "MS Project Management (CPS)-AL": business
+  "BS Project Management (CPS)": business
+  "MS Leadership (CPS)": business
+  "BS Leadership (CPS)": business
+  "MS Music Industry Leadership": arts_media_design
+  "MS Creative Prac Leadership": arts_media_design
+  "MSLD Sports Leadership (CPS)": business
+  "MSLd Sports Leadership (CPS)": business
+  "MS Art Admin/Cultural Entrep": arts_media_design
+  "MED Higher Education Adm (CPS)": education
+  "MEd Higher Education Adm (CPS)": education
+  "MS College Stu Dev and Couns": psychology
+  "MS Applied Ed Psyc-School Psyc": psychology
+  "MS Applied Educational Psych": psychology
+  "PhD School Psychology MS Entry": psychology
+  "PhD School Psychology BS Entry": psychology
+  "PhD Population Health": health
+  "PhD Population Health Adv Entr": health
+  "MPS Geospatial Services (CPS)": computing_data
+  "MPS Digital Media -Connect": arts_media_design
+  "MPS Digital Media - Connect": arts_media_design
+  "MPS Digital Media (CPS)": arts_media_design
+  "MPS Learning Exp Dsgn & Tech": education
+  "BS Digital Comm & Media (CPS)": humanities_comm
+  "MSTC Techn Communication (CPS)": humanities_comm
+  "MS Media Advocacy": humanities_comm
+  "MS Media Innov and Data Comm": humanities_comm
+  "BA History, Culture, and Law": humanities_comm
+  "BA Philosophy-Law and Ethics": humanities_comm
+  "PhD Interdisc Dsgn & Media Adv": arts_media_design
+  "MFA Interdisciplinary Arts": arts_media_design
+  "PhD Interdisciplinary Engineer": engineering
+  "BS Interdisciplinary St (CPS)": interdisciplinary
+
+# Last resort when nothing above matches.
+college_fallback:
+  "Khoury College of Computer Sciences": computing_data
+  "College of Engineering": engineering
+  "D'Amore-McKim School of Business": business
+  "Bouvé College of Health Sciences": health
+  "College of Science": life_sciences
+  "College of Social Sciences and Humanities": social_sciences
+  "College of Arts, Media and Design": arts_media_design
+  "School of Law": law
+  "College of Professional Studies": interdisciplinary
