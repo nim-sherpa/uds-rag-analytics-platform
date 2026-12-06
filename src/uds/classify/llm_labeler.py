@@ -28,6 +28,7 @@ How it works
 from __future__ import annotations
 
 import json
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import re
 import sqlite3
 from dataclasses import dataclass, field
@@ -409,7 +410,11 @@ def label(provider_name: str | None = None, scope: str = "reference",
     log = dict(run_id=run_id, provider=name, model=model, location=location,
                version=version, gate=reason)
 
-    def call(qid, local):
+    workers = max(1, int(llm_cfg.get("parallel_requests", 1)))
+    total = len(batches)
+
+    def submit(ex, qid, local, attempt):
+        """Log the request (main thread), then send it on a worker thread."""
         send = {rid: sent_text[k] for rid, k in local.items()}
         resp_ids = [i for k in local.values() for i in ids_for[k]]
         _log_send(cache, qid=qid, n_texts=len(send), response_ids=resp_ids,
@@ -417,30 +422,57 @@ def label(provider_name: str | None = None, scope: str = "reference",
                   if cloud else 0,
                   patterns=sum(sum(pii.scan(todo[k]).values()) for k in local.values())
                   if cloud else 0, **log)
-        return _call_and_parse(provider, system, send, codes)
-
-    for qid, local in batches:
         system = build_system_prompt(qtext.get(qid, ""), notes)
-        results, problems = call(qid, local)
-        # Retry anything missing one at a time (small batches fail less).
-        for rid in [r for r in local if r not in results]:
-            one, p2 = call(qid, {rid: local[rid]})
-            results.update(one)
-            problems += p2
-        stats["batches"] += 1
-        stats["problems"] += problems[:5]
-        for rid, k in local.items():
-            if rid in results:
-                res = results[rid]
-                cache.execute("INSERT OR REPLACE INTO llm_cache VALUES (?,?,?,?)",
-                              (version, k[1], res.to_json(), db.now_iso()))
-                cached[k[1]] = res
-                stats["distinct_texts_sent"] += 1
-            else:
-                stats["failed"] += 1
-        cache.commit()
+        fut = ex.submit(_call_and_parse, provider, system, send, codes)
+        meta[fut] = (qid, local, attempt)
+        return fut
+
+    # attempt 0 = whole batch; 1 = the missing ones resent together; 2 = one at a time.
+    queue = [(qid, local, 0) for qid, local in batches]
+    meta, pending, aborted = {}, set(), None
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        while queue or pending:
+            while queue and len(pending) < workers and not aborted:
+                pending.add(submit(ex, *queue.pop(0)))
+            if not pending:
+                break
+            done, _ = wait(pending, return_when=FIRST_COMPLETED)
+            for fut in done:
+                pending.discard(fut)
+                qid, local, attempt = meta.pop(fut)
+                results, problems = fut.result()
+                for res_id, k in local.items():
+                    if res_id in results:
+                        res = results[res_id]
+                        cache.execute("INSERT OR REPLACE INTO llm_cache VALUES (?,?,?,?)",
+                                      (version, k[1], res.to_json(), db.now_iso()))
+                        cached[k[1]] = res
+                        stats["distinct_texts_sent"] += 1
+                cache.commit()
+                missing = [r for r in local if r not in results]
+                if problems:
+                    stats["problems"] += problems[:5]
+                    if verbose and missing:
+                        print(f"  problem ({qid}, {len(missing)} missing): "
+                              f"{'; '.join(problems[:3])}", flush=True)
+                if any("HTTP 429" in p or "HTTP 403" in p or "HTTP 401" in p
+                       for p in problems) and not results:
+                    aborted = problems[0]       # quota/key problem: stop, don't burn requests
+                if missing and attempt == 0 and not aborted:
+                    queue.append((qid, {r: local[r] for r in missing}, 1))
+                elif missing and attempt == 1 and not aborted:
+                    queue.extend((qid, {r: local[r]}, 2) for r in missing)
+                elif missing:
+                    stats["failed"] += len(missing)
+                if attempt == 0:
+                    stats["batches"] += 1
+                    if verbose:
+                        print(f"  batch {stats['batches']}/{total}: "
+                              f"{len(results)}/{len(local)} ok", flush=True)
+    if aborted:
+        stats["aborted"] = aborted
         if verbose:
-            print(f"  batch {stats['batches']}: {len(results)}/{len(local)} ok", flush=True)
+            print(f"STOPPED EARLY: {aborted}. Results so far are cached; re-run to resume.")
 
     _store(uds, rows, cached, version, run_id, review_threshold, codes, stats)
     labeled = sum(1 for r in rows if r["text_hash"] in cached)

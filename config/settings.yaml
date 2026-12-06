@@ -224,7 +224,8 @@ classification:
   # Ollama is kept in code as an option but not used.
   llm:
     provider: "gemini"          # gemini (cloud) | ollama (local) | fake (tests)
-    batch_size: 10              # responses per request
+    batch_size: 40              # responses per request (40 from 2026-12-06, paid tier)
+    parallel_requests: 8        # batches in flight at once
     prompt_version: "3"         # v2 (2026-12-06): Uncertain rule; v3: criticism keeps its topic; bump when config/prompts/label_v*.md changes
     providers:
       ollama:
@@ -237,7 +238,7 @@ classification:
         url: "https://generativelanguage.googleapis.com/v1beta"
         model: "gemini-3.5-flash-lite"   # pinned ID (GA); check AI Studio for newer
         api_key_env: "GEMINI_API_KEY"   # read from the environment or .env
-        requests_per_minute: 8      # stay under free-tier limits
+        requests_per_minute: 600    # paid tier allows 4K RPM; was 8 on the free tier
     # GUARDRAILS for CLOUD providers (local providers keep text on this machine).
     # Applied before anything is sent; see src/uds/classify/llm_labeler.py.
     # Respondent IDs and demographics are never sent in any case.
