@@ -30,6 +30,8 @@ from uds import config, db  # noqa: E402
 
 def main() -> int:
     conn = db.connect()
+    # One label version only (the database also holds ML and AI runs).
+    version = config.settings()["analytics"]["label_version"]
 
     responses = pd.read_sql_query("""
         SELECT
@@ -47,9 +49,11 @@ def main() -> int:
         FROM response r
         JOIN respondent p        ON p.respondent_id = r.respondent_id
         LEFT JOIN response_stance    s  ON s.response_id  = r.response_id
+                                       AND s.model_version  = :v
         LEFT JOIN response_sentiment se ON se.response_id = r.response_id
+                                       AND se.model_version = :v
         ORDER BY r.survey_year, r.respondent_id
-    """, conn)
+    """, conn, params={"v": version})
 
     themes_long = pd.read_sql_query("""
         SELECT
@@ -59,9 +63,9 @@ def main() -> int:
         FROM response_theme t
         JOIN response r ON r.response_id = t.response_id
         JOIN theme th   ON th.theme_code  = t.theme_code
-        WHERE t.presence IN ('explicit','implicit')
+        WHERE t.presence IN ('explicit','implicit') AND t.model_version = :v
         ORDER BY r.survey_year, r.respondent_id, t.theme_code
-    """, conn)
+    """, conn, params={"v": version})
 
     coverage = pd.read_sql_query("""
         SELECT field_name, survey_year, n_total, n_populated,

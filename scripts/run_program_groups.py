@@ -82,7 +82,7 @@ def main() -> int:
     small = int((by_year < min_n).sum().sum())
 
     how = pd.DataFrame({"Step": [
-        f"Status: {spec['status'].upper()} (version {spec['version']}). Not used in reports until UDS approves.",
+        f"Status: {spec['status'].upper()} (version {spec['version']}).",
         "Each program gets a FIELD GROUP (subject area) and a CREDENTIAL (degree level).",
         "1. Named exceptions first: judgment calls listed by exact program name.",
         "2. Degree abbreviations that name the field (BSME, MSCS, JD, PHARMD...).",

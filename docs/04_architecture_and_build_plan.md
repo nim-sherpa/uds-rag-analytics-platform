@@ -176,6 +176,15 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
 
 ## 7. Open decisions and dependencies
 
+### Decided 2026-12-06
+- **Program roll-up approved by UDS** (v1.0).
+- **Analytics run on the rules labels** until the full Gemini v3 run is
+  verified; then switch `analytics.label_version` (one line).
+- **Theme discovery review parked** (project lead). Discovered groups stay
+  out of reports and assistant answers. After the Gemini labels are in,
+  re-run `python scripts/run_theme_discovery.py` and review only the clear
+  remaining gaps (e.g. Boston location).
+
 ### Decided 2026-12-05
 - **AI model: Gemini Flash-Lite** (`gemini-3.5-flash-lite`), replacing the
   local Ollama plan. Real responses go to it only after UDS's written
@@ -193,7 +202,7 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
 - **Sentiment = judgment ("evaluative")**: the polarity of the respondent's
   view of whether NU students have an advantage, not the emotional tone of
   the writing. `sentiment_mode: "evaluative"` stays.
-- **Program roll-up: drafted, awaiting UDS approval.** The 671 programs map
+- **Program roll-up: approved by UDS on 2026-12-06** (version 1.0). The 671 programs map
   to 15 field groups plus a credential level (`config/program_groups.yaml`,
   `src/uds/programs.py`). Combined majors go to their first named subject.
   Groups or group-by-year cells under 30 responses are not reported. Review
@@ -226,7 +235,7 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
 3. **Coding scheme:** UDS has approved the 14-category scheme (v1) **and** multi-label coding. The scheme is recorded as `approved` in the `coding_scheme` table. Any later edit creates a new **draft** version that needs approval again.
 
 ### Needed from UDS (see `00_PROJECT_STATE.md` §7)
-- Approval of the draft program roll-up (the rest were decided 2026-12-05).
+- Nothing open; all decisions recorded above.
 - Any additional survey that covers advising/facilities/services, if those questions are in scope.
 
 ### Credentials (needed by Phase 6)

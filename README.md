@@ -123,6 +123,9 @@ python scripts/show_send_log.py               # record of every request sent to 
 python scripts/run_evaluate.py                # score every method against the team's labels
 python scripts/run_sample.py                  # draw the human reference sample
 streamlit run app/labeling.py                 # label it (local only)
+python scripts/run_program_groups.py          # program roll-up review sheet
+python scripts/run_analytics_report.py        # core results with caveats (local report)
+python scripts/run_theme_discovery.py         # local embeddings + theme discovery review sheet
 python -m pytest tests/ -q
 ```
 
@@ -256,6 +259,6 @@ substitute a proxy and it does not estimate.
 |---|---|
 | 1 — Data readiness audit | Complete — see `docs/01_data_readiness_report.md` |
 | 2 — Preprocessing + data model | Complete — `scripts/run_build.py` (dataset configs, CSV/Excel, validation, PII scan) |
-| 3 — Theme & sentiment analytics | In progress: approved scheme v1 recorded, reference sample drawn, labeling app built (`app/labeling.py`) |
-| 4 — Retrieval + routing layer | Not started |
+| 3 — Theme & sentiment analytics | Complete: team labels and adjudication in; rules, ML and Gemini scored; Gemini v3 chosen (full run in progress) |
+| 4 — Quantitative + semantic analytics | Built: availability guard, analytics, local embeddings, similar-answer search, theme discovery (`src/uds/analytics/`, `src/uds/semantic/`; see `docs/08_analytics_guide.md`). Discovered themes await human review |
 | 5 — Conversational interface | Not started |

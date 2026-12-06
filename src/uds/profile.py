@@ -127,31 +127,36 @@ def collect(conn: sqlite3.Connection) -> dict:
         (SENTINEL,))
 
     # Derived labels (may be absent if Phase 3 has not been run)
-    s["has_labels"] = bool(db.scalar(conn, "SELECT COUNT(*) FROM response_theme"))
+    # Only ONE label version is summarized (analytics.label_version); the
+    # database also holds ML and AI runs that must not be added together.
+    version = config.settings()["analytics"]["label_version"]
+    v = (version,)
+    s["has_labels"] = bool(db.scalar(
+        conn, "SELECT COUNT(*) FROM response_theme WHERE model_version = ?", v))
     if s["has_labels"]:
-        s["model_version"] = db.scalar(
-            conn, "SELECT model_version FROM response_theme LIMIT 1")
+        s["model_version"] = version
         s["stance"] = db.query(conn, """
             SELECT stance AS v, COUNT(*) AS n FROM response_stance
-             GROUP BY 1 ORDER BY n DESC""")
+             WHERE model_version = ? GROUP BY 1 ORDER BY n DESC""", v)
         s["sentiment"] = db.query(conn, """
             SELECT sentiment AS v, COUNT(*) AS n FROM response_sentiment
-             GROUP BY 1 ORDER BY n DESC""")
+             WHERE model_version = ? GROUP BY 1 ORDER BY n DESC""", v)
         s["themes"] = db.query(conn, """
             SELECT t.theme_code, th.label,
                    SUM(t.presence = 'explicit') AS expl,
                    SUM(t.presence = 'implicit') AS impl,
                    SUM(t.presence IN ('explicit','implicit')) AS mentioned
               FROM response_theme t JOIN theme th USING (theme_code)
-             GROUP BY t.theme_code ORDER BY mentioned DESC""")
+             WHERE t.model_version = ?
+             GROUP BY t.theme_code ORDER BY mentioned DESC""", v)
         s["multi_theme"] = db.scalar(conn, """
             SELECT COUNT(*) FROM (
               SELECT response_id FROM response_theme
-               WHERE presence IN ('explicit','implicit')
-               GROUP BY response_id HAVING COUNT(DISTINCT theme_code) > 1)""")
+               WHERE presence IN ('explicit','implicit') AND model_version = ?
+               GROUP BY response_id HAVING COUNT(DISTINCT theme_code) > 1)""", v)
         s["needs_review"] = db.scalar(
             conn, "SELECT COUNT(DISTINCT response_id) FROM response_theme "
-                  "WHERE needs_review = 1")
+                  "WHERE needs_review = 1 AND model_version = ?", v)
     return s
 
 

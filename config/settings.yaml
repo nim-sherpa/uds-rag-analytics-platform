@@ -154,6 +154,46 @@ field_availability:
     note: "Same as theme - derived here, not supplied by UDS."
 
 # ---------------------------------------------------------------------------
+# Phase 4 analytics (src/uds/analytics/)
+# ---------------------------------------------------------------------------
+analytics:
+  # Which labels every number is computed from. ONE switch for the whole
+  # analytics layer. "rules-v1.0-sent_evaluative" until the full Gemini v3
+  # run is verified, then "llm-gemini-gemini_3.5_flash_lite-p3".
+  label_version: "rules-v1.0-sent_evaluative"
+  # A group (or group x year cell) smaller than this is not reported: the
+  # percentage is too unstable and small groups can identify people.
+  min_cell_size: 30
+  confidence_level: 0.95      # Wilson intervals on every percentage
+  significance_alpha: 0.05    # chi-square / two-proportion tests
+
+# ---------------------------------------------------------------------------
+# Phase 4 semantic layer (src/uds/semantic/): runs ENTIRELY on this machine.
+# The embedding model is downloaded once from Hugging Face; response text is
+# never sent anywhere. Vectors are stored under data/vectors (git-ignored)
+# and treated as sensitive data.
+# ---------------------------------------------------------------------------
+semantic:
+  embedding_model: "sentence-transformers/all-MiniLM-L6-v2"
+  vectors_dir: "data/vectors"
+  # Very short answers ("Co-op", "No") carry no theme structure; they are
+  # already covered by the labels. Topic discovery uses longer answers only.
+  topic_min_words: 4
+  seed: 20261206
+  bertopic:
+    min_topic_size: 50        # smallest cluster HDBSCAN will call a theme
+    # "leaf" = many tight, distinct groups; loose answers stay unassigned
+    # (topic -1). "eom" gave two catch-all groups of ~5,000 answers each.
+    # Compared 2026-12-06: eom/40 -> 19 groups, largest 5,201, silhouette
+    # 0.015; leaf/40 -> 71 groups, largest 435, silhouette 0.083.
+    cluster_selection: "leaf"
+    umap_neighbors: 15
+    umap_components: 5
+  kmeans:
+    k: 20                     # comparison method: fixed number of clusters
+  emerging_alpha: 0.01        # trend test threshold for "rising/falling" themes
+
+# ---------------------------------------------------------------------------
 # Phase 3 classification settings
 # ---------------------------------------------------------------------------
 classification:

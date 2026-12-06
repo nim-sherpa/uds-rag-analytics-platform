@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# PROGRAM ROLL-UP (DRAFT, awaiting UDS approval)
+# PROGRAM ROLL-UP (APPROVED by UDS 2026-12-06)
 #
 # The `program` field has 671 distinct values. Most have too few responses
 # for a reliable percentage (and very small groups risk identifying people),
@@ -23,8 +23,8 @@
 # that placed it: python scripts/run_program_groups.py
 # ---------------------------------------------------------------------------
 
-status: draft            # draft | approved  (the guard treats draft as "not yet approved")
-version: "0.1"
+status: approved         # draft | approved. Approved by UDS 2026-12-06 (confirmed by the project lead)
+version: "1.0"
 min_cell_size: 30        # report a group (or group x year) only with >= this many responses
 
 groups:

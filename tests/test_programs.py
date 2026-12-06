@@ -56,6 +56,6 @@ def test_every_group_code_has_a_label():
     assert used <= set(spec["groups"])
 
 
-def test_grouping_is_still_a_draft():
-    # Reports must not present the roll-up as approved until UDS signs off.
-    assert programs.spec()["status"] == "draft"
+def test_grouping_is_approved():
+    # Approved by UDS 2026-12-06; any rule change should reset this to draft.
+    assert programs.spec()["status"] == "approved"

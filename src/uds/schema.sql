@@ -314,3 +314,43 @@ FROM response r
 JOIN respondent p       ON p.respondent_id = r.respondent_id
 LEFT JOIN response_stance    s  ON s.response_id  = r.response_id
 LEFT JOIN response_sentiment se ON se.response_id = r.response_id;
+
+-- ---------------------------------------------------------------------------
+-- Phase 4: discovered themes (unsupervised). Kept SEPARATE from the approved
+-- coding scheme: a discovered theme never changes response_theme or the
+-- taxonomy. A person reviews it and, if useful, proposes it to UDS.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS discovered_theme (
+    run_id        TEXT    NOT NULL,   -- e.g. bertopic-20261206-1530
+    method        TEXT    NOT NULL,   -- bertopic | kmeans
+    topic_id      INTEGER NOT NULL,   -- -1 = BERTopic "outliers"
+    size          INTEGER NOT NULL,
+    keywords      TEXT    NOT NULL,   -- JSON list, most distinctive first
+    closest_theme TEXT,               -- approved category most of its responses carry
+    closest_share REAL,               -- share of its responses with that category
+    uncoded_share REAL,               -- share with NO approved category
+    trend         TEXT,               -- up | down | flat (share by year)
+    trend_p       REAL,
+    review_status TEXT NOT NULL DEFAULT 'unreviewed',  -- unreviewed | keep | merge | ignore | propose
+    review_note   TEXT,
+    PRIMARY KEY (run_id, topic_id)
+);
+
+CREATE TABLE IF NOT EXISTS response_cluster (
+    run_id        TEXT    NOT NULL,
+    response_id   INTEGER NOT NULL REFERENCES response(response_id) ON DELETE CASCADE,
+    topic_id      INTEGER NOT NULL,
+    probability   REAL,
+    PRIMARY KEY (run_id, response_id)
+);
+
+CREATE TABLE IF NOT EXISTS discovery_run (
+    run_id        TEXT PRIMARY KEY,
+    method        TEXT NOT NULL,
+    model         TEXT NOT NULL,      -- embedding model
+    label_version TEXT NOT NULL,      -- labels used for the category comparison
+    params        TEXT NOT NULL,      -- JSON
+    n_docs        INTEGER NOT NULL,
+    metrics       TEXT,               -- JSON (silhouette, agreement with the other method)
+    created_at    TEXT NOT NULL
+);

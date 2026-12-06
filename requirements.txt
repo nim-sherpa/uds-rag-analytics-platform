@@ -8,3 +8,10 @@ scikit-learn>=1.3
 spacy>=3.8,<4
 # spaCy's small English model (local name detection before cloud AI calls):
 en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+# Phase 4 analytics and semantic layer (all local; the embedding model
+# sentence-transformers/all-MiniLM-L6-v2, ~90 MB, downloads on first use):
+scipy>=1.11
+sentence-transformers>=3.0
+bertopic>=0.16
+umap-learn>=0.5
+hdbscan>=0.8
