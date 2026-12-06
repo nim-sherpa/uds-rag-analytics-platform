@@ -185,7 +185,7 @@ classification:
   llm:
     provider: "gemini"          # gemini (cloud) | ollama (local) | fake (tests)
     batch_size: 10              # responses per request
-    prompt_version: "1"         # bump when config/prompts/label_v*.md changes
+    prompt_version: "3"         # v2 (2026-12-06): Uncertain rule; v3: criticism keeps its topic; bump when config/prompts/label_v*.md changes
     providers:
       ollama:
         # Runs on this machine: real responses never leave it.
