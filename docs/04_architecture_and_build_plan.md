@@ -181,6 +181,24 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
   local Ollama plan. Real responses go to it only after UDS's written
   approval, on a billing-enabled (paid) Google project; until then it runs
   on synthetic data only. The data-protection gate enforces this.
+- **AI processing approved by UDS** (confirmed by the project lead): Gemini
+  may receive real responses (`approval_on_file: true`,
+  `approved_cloud_providers: ["gemini"]`).
+- **Citizenship:** reported as **"Not available"**. No stand-in field (such
+  as the IPEDS "Non-Resident Alien" category) is used. Question 27 gets the
+  "can't answer from this data" response.
+- **Existing classification script:** UDS has none, so there is nothing to
+  compare against; the rules labeler is the baseline.
+- **CCIS → Khoury merge: confirmed.** `merge_ccis_into_khoury: true` stays.
+- **Sentiment = judgment ("evaluative")**: the polarity of the respondent's
+  view of whether NU students have an advantage, not the emotional tone of
+  the writing. `sentiment_mode: "evaluative"` stays.
+- **Program roll-up: drafted, awaiting UDS approval.** The 671 programs map
+  to 15 field groups plus a credential level (`config/program_groups.yaml`,
+  `src/uds/programs.py`). Combined majors go to their first named subject.
+  Groups or group-by-year cells under 30 responses are not reported. Review
+  sheet for UDS: `python scripts/run_program_groups.py` (written to
+  `data/processed/reports/`, local only).
 
 ### Decided 2026-11-30 (Phase 3b)
 - **VADER and transformer sentiment baselines dropped** (project lead). The
@@ -197,8 +215,7 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
 3. **Coding scheme:** UDS has approved the 14-category scheme (v1) **and** multi-label coding. The scheme is recorded as `approved` in the `coding_scheme` table. Any later edit creates a new **draft** version that needs approval again.
 
 ### Needed from UDS (see `00_PROJECT_STATE.md` §7)
-- Written approval (and provider) before any real response goes to a cloud LLM.
-- Sentiment definition, citizenship, their original classification script, CCIS → Khoury merge, program roll-up.
+- Approval of the draft program roll-up (the rest were decided 2026-12-05).
 - Any additional survey that covers advising/facilities/services, if those questions are in scope.
 
 ### Credentials (needed by Phase 6)

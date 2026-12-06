@@ -34,7 +34,7 @@ fields:
   # 2025 is the only year exported with long-form college names; every other
   # year uses the abbreviated form. "Coll of Computer & Info Sci" (CCIS) is the
   # pre-2018 name of what is now Khoury College of Computer Sciences.
-  # That merge is a JUDGMENT CALL - see docs/01_data_readiness_report.md.
+  # The merge was confirmed by UDS on 2026-12-05 (via the project lead).
   # Set merge_ccis_into_khoury: false to keep them separate.
   # -------------------------------------------------------------------------
   college:

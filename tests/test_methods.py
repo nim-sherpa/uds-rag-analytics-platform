@@ -77,11 +77,21 @@ def _db_with(tmp_path, synthetic: int) -> sqlite3.Connection:
     return c
 
 
+def _unapproved(monkeypatch) -> dict:
+    """Settings with NO cloud approval, so gate tests don't depend on the live config."""
+    patched = copy.deepcopy(config.settings())
+    patched["classification"]["llm"]["approval_on_file"] = False
+    patched["classification"]["llm"]["approved_cloud_providers"] = []
+    monkeypatch.setattr(config, "settings", lambda: patched)
+    return patched
+
+
 class TestGate:
     def test_local_provider_always_allowed(self, tmp_path):
         assert "local" in gate.check("ollama", _db_with(tmp_path, 0))
 
-    def test_cloud_refused_for_real_data(self, tmp_path):
+    def test_cloud_refused_for_real_data(self, tmp_path, monkeypatch):
+        _unapproved(monkeypatch)
         with pytest.raises(gate.DataProtectionError, match="REAL survey responses"):
             gate.check("gemini", _db_with(tmp_path, 0))
 
@@ -89,10 +99,8 @@ class TestGate:
         assert "synthetic" in gate.check("gemini", _db_with(tmp_path, 1))
 
     def test_cloud_needs_both_approval_and_listing(self, tmp_path, monkeypatch):
-        real = config.settings()
-        patched = copy.deepcopy(real)
+        patched = _unapproved(monkeypatch)
         patched["classification"]["llm"]["approval_on_file"] = True
-        monkeypatch.setattr(config, "settings", lambda: patched)
         with pytest.raises(gate.DataProtectionError):       # approved, but not listed
             gate.check("gemini", _db_with(tmp_path, 0))
         patched["classification"]["llm"]["approved_cloud_providers"] = ["gemini"]
@@ -101,6 +109,7 @@ class TestGate:
     def test_gate_runs_before_the_api_key_is_looked_up(self, tmp_path, monkeypatch):
         # Real (non-synthetic) data + no key: the refusal must be about data
         # protection, never "missing key" - so adding a key can't bypass it.
+        _unapproved(monkeypatch)
         monkeypatch.delenv("GEMINI_API_KEY", raising=False)
         monkeypatch.setattr(providers, "_load_dotenv", lambda: None)
         from uds import db
