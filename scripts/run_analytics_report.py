@@ -102,7 +102,9 @@ def main() -> int:
     section(out, "11. Stance by program group",
             q.distribution(conn, "stance", by="program_group", df=df),
             ["program_group", "stance", "n", "base", "pct"], pct)
-    section(out, "12. Citizenship (guard check)",
+    section(out, "12. Sentiment within each category",
+            q.category_sentiment(conn, df=df), ["theme", "sentiment", "n", "base", "pct"], pct)
+    section(out, "13. Citizenship (guard check)",
             q.distribution(conn, "stance", by="citizenship", df=df), ["stance"])
 
     dest = config.resolve(config.settings()["paths"]["local_reports_dir"]) / "analytics_report.md"

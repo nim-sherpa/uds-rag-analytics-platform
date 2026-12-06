@@ -212,10 +212,10 @@ class TestRealDatabase:
 
     @pytest.fixture(scope="class")
     def real(self):
+        # The handoff figures are for the rules labels, so load those
+        # explicitly, whatever analytics.label_version is set to.
         c = db.connect(REAL_DB)
-        if config.settings()["analytics"]["label_version"] != "rules-v1.0-sent_evaluative":
-            pytest.skip("analytics is pointed at a different label version")
-        return c, fr.load(c)
+        return c, fr.load(c, "rules-v1.0-sent_evaluative")
 
     def test_corpus(self, real):
         c, df = real
@@ -231,6 +231,12 @@ class TestRealDatabase:
         c, df = real
         t = queries.response_length(c, df=df).table.set_index("length")["pct"]
         assert list(t) == [24.2, 23.4, 52.3]
+
+    def test_active_labels_cover_almost_every_answer(self, real):
+        c, _ = real
+        df = fr.load(c)                                   # analytics.label_version
+        a = df[df["is_analyzable"] == 1]
+        assert a["labelled"].mean() > 0.99
 
     def test_citizenship_refused(self, real):
         c, df = real

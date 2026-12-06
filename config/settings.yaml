@@ -158,9 +158,12 @@ field_availability:
 # ---------------------------------------------------------------------------
 analytics:
   # Which labels every number is computed from. ONE switch for the whole
-  # analytics layer. "rules-v1.0-sent_evaluative" until the full Gemini v3
-  # run is verified, then "llm-gemini-gemini_3.5_flash_lite-p3".
-  label_version: "rules-v1.0-sent_evaluative"
+  # analytics layer. Switched 2026-12-06 (project lead) from the rules labels
+  # ("rules-v1.0-sent_evaluative") to Gemini v3 after the full run was
+  # verified: 23,207 of 23,218 analyzable responses labeled; the other 11
+  # were held back on purpose and are left out with a caveat.
+  # Ignore "...-p3-b40check" (a batch-size check on the test set only).
+  label_version: "llm-gemini-gemini_3.5_flash_lite-p3"
   # A group (or group x year cell) smaller than this is not reported: the
   # percentage is too unstable and small groups can identify people.
   min_cell_size: 30

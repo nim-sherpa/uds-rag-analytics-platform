@@ -259,6 +259,6 @@ substitute a proxy and it does not estimate.
 |---|---|
 | 1 — Data readiness audit | Complete — see `docs/01_data_readiness_report.md` |
 | 2 — Preprocessing + data model | Complete — `scripts/run_build.py` (dataset configs, CSV/Excel, validation, PII scan) |
-| 3 — Theme & sentiment analytics | Complete: team labels and adjudication in; rules, ML and Gemini scored; Gemini v3 chosen (full run in progress) |
-| 4 — Quantitative + semantic analytics | Built: availability guard, analytics, local embeddings, similar-answer search, theme discovery (`src/uds/analytics/`, `src/uds/semantic/`; see `docs/08_analytics_guide.md`). Discovered themes await human review |
+| 3 — Theme & sentiment analytics | Complete: team labels and adjudication in; rules, ML and Gemini scored; Gemini v3 chosen and run on all responses |
+| 4 — Quantitative + semantic analytics | Built: availability guard, analytics, local embeddings, similar-answer search, theme discovery (`src/uds/analytics/`, `src/uds/semantic/`; see `docs/08_analytics_guide.md`). Analytics use the Gemini v3 labels. Theme discovery review parked |
 | 5 — Conversational interface | Not started |

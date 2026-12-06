@@ -178,12 +178,21 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
 
 ### Decided 2026-12-06
 - **Program roll-up approved by UDS** (v1.0).
-- **Analytics run on the rules labels** until the full Gemini v3 run is
-  verified; then switch `analytics.label_version` (one line).
-- **Theme discovery review parked** (project lead). Discovered groups stay
-  out of reports and assistant answers. After the Gemini labels are in,
-  re-run `python scripts/run_theme_discovery.py` and review only the clear
-  remaining gaps (e.g. Boston location).
+- **Gemini key moved to a paid (billing-enabled) tier** after the full run
+  hit the free tier's 500-requests-a-day limit. About 4,000 responses (plus
+  the 530-response sample, three prompt versions) had been sent under
+  free-tier terms before that; flagged to the project lead.
+- **Analytics switched to the Gemini v3 labels**
+  (`llm-gemini-gemini_3.5_flash_lite-p3`) after the full run was verified:
+  23,207 of 23,218 analyzable responses labeled; 11 held back on purpose.
+  The handoff checks in `tests/test_analytics.py` still verify the rules
+  labels explicitly.
+- **Theme discovery review parked** (project lead). Re-run on the Gemini
+  labels: **no candidate gaps remain** (no discovered group has 25%+ of its
+  answers without a category; the earlier gaps were mostly rules-label
+  misses). Boston location is still split across co-op, career and
+  networking (no single category above 34%), so it could become its own
+  category if UDS wants location reported.
 
 ### Decided 2026-12-05
 - **AI model: Gemini Flash-Lite** (`gemini-3.5-flash-lite`), replacing the

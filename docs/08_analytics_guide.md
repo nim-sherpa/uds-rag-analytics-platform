@@ -21,7 +21,7 @@ statistic. Code lives in `src/uds/analytics/`.
 | `theme_share(conn, themes=..., by=...)` | % of responses mentioning each category | `theme_share(conn, by="college")` |
 | `trend(conn, metric, value)` | Share per survey year, with a trend test | `trend(conn, "theme", "co_op_experiential")` |
 | `response_length(conn, by=...)` | Very short / moderate / detailed answers | `response_length(conn, by="gender")` |
-| `category_sentiment(conn)` | How positively each category is discussed | Needs the Gemini labels |
+| `category_sentiment(conn)` | How positively each category is discussed | Gemini labels only |
 | `overview(conn)` | Corpus counts for a scope | |
 
 All take `filters={"college": "College of Science"}` (case-insensitive exact
@@ -45,19 +45,20 @@ at graduation.
 | Several categories tested at once are Holm-adjusted | `stats.holm` |
 | Only **one label version** is ever counted (the database also holds ML and AI runs) | `analytics.label_version` |
 
-## Switching to the Gemini labels
+## Which labels are used
 
-Change one line in `config/settings.yaml`:
+`config/settings.yaml`:
 
 ```yaml
 analytics:
   label_version: "llm-gemini-gemini_3.5_flash_lite-p3"
 ```
 
-Do this only after the full Gemini run is verified (every analyzable
-response labelled). Until then, any response without labels is left out and
-the result says how many. Per-category sentiment becomes available with the
-Gemini labels; the rules labels don't have it.
+Switched from the rules labels on 2026-12-06 after the full Gemini v3 run was
+verified (23,207 of 23,218 analyzable responses; 11 held back on purpose and
+left out with a caveat). Gemini also provides per-category sentiment, which
+the rules labels don't. To go back, set it to `rules-v1.0-sent_evaluative`.
+Ignore `...-p3-b40check` (a batch-size check on the test set only).
 
 ## Report
 

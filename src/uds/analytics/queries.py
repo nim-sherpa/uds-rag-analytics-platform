@@ -428,9 +428,12 @@ def category_sentiment(conn: sqlite3.Connection, *, themes: Iterable[str] | None
     labels = fr.theme_labels()
     codes = list(themes) if themes else list(labels)
     asp = asp[asp["response_id"].isin(sc.df["response_id"])]
-    rows, notes = [], []
+    rows, notes, covered = [], [], []
     for c in codes:
         a = asp[asp["theme_code"] == c]
+        mentions = int(sc.df["themes"].apply(lambda s, c=c: c in s).sum())
+        if mentions:
+            covered.append(len(a) / mentions)
         if len(a) < sc.min_n:
             if len(a):
                 notes.append(f"{labels[c]}: only {len(a)} labelled mentions, not shown.")
@@ -438,8 +441,14 @@ def category_sentiment(conn: sqlite3.Connection, *, themes: Iterable[str] | None
         for v in ("positive", "neutral", "negative"):
             rows.append({"theme_code": c, "theme": labels[c], "sentiment": v,
                          **_row(int((a["sentiment"] == v).sum()), len(a), conf)})
-    extra = notes + ["Per-category sentiment is only labelled for answers of 11 words or "
-                     "more, so the base is mentions in longer answers."]
-    res = _finish(title, sc, pd.DataFrame(rows), filters=filters, by=None, extra_caveats=extra)
-    res.denominator = "mentions of the category in analyzable answers of 11+ words"
+    if covered:
+        low = min(covered)
+        notes.append(f"Per-category sentiment exists for {100 * low:.0f}%-"
+                     f"{100 * max(covered):.0f}% of each category's mentions; mentions "
+                     "without one are left out." if low < 0.99 else
+                     "Per-category sentiment exists for (almost) every mention.")
+    notes.append("'Disadvantage' and 'No advantage' are negative by definition, and "
+                 "'Uncertain' is neutral by definition.")
+    res = _finish(title, sc, pd.DataFrame(rows), filters=filters, by=None, extra_caveats=notes)
+    res.denominator = "mentions of the category that have a per-category sentiment label"
     return res
