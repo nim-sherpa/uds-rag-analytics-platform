@@ -1,0 +1,132 @@
+# Retrieval evaluation set (Phase 5). Used by scripts/run_rag_eval.py.
+#
+# Each question says how to find its RELEVANT answers without anyone reading
+# them, so the set is reproducible and safe to commit (no response text):
+#
+#   themes_any: [codes]     answers the active labels (Gemini v3) put in any of
+#                           these categories. Independent of both search methods.
+#   aspect: {theme, sentiment}  per-category sentiment from the active labels
+#   stance_in: [...]        the answer's stance (active labels)
+#   regex: "..."            the answer's text matches this pattern (case-
+#                           insensitive). Used for named topics the categories
+#                           don't cover. NOTE: this favors keyword search,
+#                           which is reported alongside the results.
+#   combine: any | all      how to combine the rules above (default any)
+#   filters / years         passed to retrieve() and the relevance rules alike
+#
+# expect: results (default)  relevant answers exist; score recall@10 and MRR
+#         insufficient       hardly anyone mentions it (fewer than ~8 answers):
+#                            correct = "insufficient evidence", or every quote
+#                            returned is one of those few relevant answers
+
+questions:
+  # --- Approved categories (relevance from the Gemini labels) ---------------
+  - id: alumni
+    question: "What do graduates say about the alumni network?"
+    themes_any: [alumni_network]
+  - id: networking
+    question: "Did networking and industry connections help people?"
+    themes_any: [networking_connections]
+  - id: global
+    question: "Comments about study abroad or international experience"
+    themes_any: [global_international]
+  - id: coop_jobs
+    question: "How did co-op prepare people for their first job?"
+    themes_any: [co_op_experiential]
+  - id: tech_skills
+    question: "technical skills people learned"
+    themes_any: [skills_technical]
+  - id: soft_skills
+    question: "soft skills like communication and teamwork"
+    themes_any: [skills_professional_soft]
+  - id: maturity
+    question: "becoming more mature, confident and independent"
+    themes_any: [maturity_independence]
+  - id: reputation
+    question: "the reputation and prestige of the university"
+    themes_any: [brand_reputation]
+  - id: academics_negative
+    question: "complaints about professors, courses and the curriculum"
+    aspect: {theme: academics_curriculum, sentiment: negative}
+  - id: criticism
+    question: "criticism of Northeastern"
+    themes_any: [disadvantage_mentioned]
+  - id: unsure
+    question: "people who are not sure whether there is an advantage"
+    themes_any: [uncertain_unknown]
+  - id: no_advantage
+    question: "people who say there is no advantage"
+    themes_any: [no_advantage]
+
+  # --- Named topics the categories don't cover (relevance from the text) -----
+  - id: nuworks
+    question: "What do people say about NUworks and career services?"
+    regex: "nu\\s?works|nu\\s?careers?|career (services|center|portal|fair)"
+  - id: covid
+    question: "How did COVID affect graduates?"
+    regex: "covid|pandemic|coronavirus"
+  - id: toronto
+    question: "Toronto campus"
+    regex: "toronto|canad"
+  - id: boston
+    question: "Does being in Boston help?"
+    regex: "\\bboston\\b"
+  - id: khoury
+    question: "Khoury College"
+    regex: "khoury|ccis"
+  - id: clinical
+    question: "clinical rotations and hospital placements"
+    regex: "clinical|rotation|hospital"
+  - id: interviews
+    question: "preparing for job interviews"
+    regex: "interview"
+  - id: cost
+    question: "tuition is too expensive"
+    regex: "tuition|expensive|\\bcost|debt|afford|\\bprice"
+  - id: regional
+    question: "regional campuses like the Bay Area or Seattle"
+    regex: "bay area|silicon valley|seattle|san jose|vancouver|oakland|charlotte|london campus|portland"
+  - id: visa
+    question: "visa and work authorization for international students"
+    regex: "\\bvisa|\\bf-?1\\b|\\bopt\\b|h-?1b|sponsor"
+  - id: ivy
+    question: "comparison with Ivy League schools like Harvard or MIT"
+    regex: "\\bivy|harvard|\\bmit\\b|boston university|\\bbu\\b|tufts"
+
+  # --- "Why" questions within a group (relevance from labels + group) --------
+  - id: why_grad
+    question: "why do graduate students see less advantage"
+    filters: {level_group: Graduate}
+    stance_in: ["no"]
+    themes_any: [no_advantage, disadvantage_mentioned]
+  - id: why_ug_coop
+    question: "why do undergraduates value co-op"
+    filters: {level_group: Undergraduate}
+    themes_any: [co_op_experiential]
+  - id: why_law
+    question: "why do some law graduates think there is no advantage"
+    filters: {level_group: Law}
+    stance_in: ["no"]
+    themes_any: [no_advantage, disadvantage_mentioned]
+
+  # --- Off-topic: hardly anyone mentions these ------------------------------
+  - id: dining
+    question: "quality of the dining hall food"
+    regex: "dining|cafeteria|\\bfood"
+    expect: insufficient
+  - id: parking
+    question: "parking on campus"
+    regex: "parking"
+    expect: insufficient
+  - id: sports
+    question: "varsity sports teams and athletics"
+    regex: "varsity|athletic|sports? team|football|hockey"
+    expect: insufficient
+  - id: housing
+    question: "dorms and student housing"
+    regex: "\\bdorm|housing|residence hall"
+    expect: insufficient
+  - id: weather
+    question: "the weather and cold winters"
+    regex: "weather|snow|winter"
+    expect: insufficient

@@ -193,6 +193,21 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
   misses). Boston location is still split across co-op, career and
   networking (no single category above 34%), so it could become its own
   category if UDS wants location reported.
+- **Phase 5: no vector database** (supersedes ChromaDB in §3 and §6). The
+  Phase 4 vector cache (NumPy, ~18k texts) is searched directly, and keyword
+  search is SQLite FTS5 inside `uds.db`. Filters reuse the analytics scope,
+  so quotes can never come from a group the numbers exclude. Everything
+  local; no response text leaves the computer during retrieval.
+- **Retrieval config: hybrid** (meaning + keywords, reciprocal rank fusion),
+  similarity floor 0.55, keyword floor 0.40 with a rare-word rule (an answer
+  must hold 40% of the question's IDF weight). On the 31-question set
+  (`config/rag_eval.yaml`): hybrid recall@10 0.76 / MRR 0.86 / 0 false
+  refusals / 4 of 5 off-topic refused; meaning-only 0.68 / 0.83 / 0 / 4;
+  keyword-only 0.70 / 0.82 / 2 / 5. The set judges named topics by text
+  pattern, which favors keyword search. Opinion questions (criticism,
+  "no advantage") retrieve poorly by search (recall 0.0–0.4) but 10 of 10 via
+  the labels (`quotes_for_theme`): the Phase 6 router must use the labels for
+  those. Details: `docs/09_rag_guide.md`.
 
 ### Decided 2026-12-05
 - **AI model: Gemini Flash-Lite** (`gemini-3.5-flash-lite`), replacing the

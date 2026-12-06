@@ -197,6 +197,35 @@ semantic:
   emerging_alpha: 0.01        # trend test threshold for "rising/falling" themes
 
 # ---------------------------------------------------------------------------
+# Phase 5 retrieval (src/uds/rag/): local only. Meaning-based search reuses
+# the Phase 4 embeddings (data/vectors); keyword search is an SQLite FTS5
+# table inside uds.db. No vector database. Thresholds are chosen on the
+# evaluation set (config/rag_eval.yaml, scripts/run_rag_eval.py).
+# ---------------------------------------------------------------------------
+rag:
+  mode: "hybrid"             # hybrid | semantic | keyword
+  k: 10                      # quotes returned
+  candidates: 200            # per method, before fusion
+  rrf_k: 60                  # reciprocal rank fusion constant (standard value)
+  # Relevance floor (cosine similarity to the question, 0-1). A quote must
+  # reach min_similarity, or match a keyword AND reach keyword_min_similarity.
+  # A keyword match only counts if the answer holds at least
+  # keyword_min_weight of the question's word weight (rare words weigh more),
+  # so "parking on campus" is not satisfied by answers that just say "campus".
+  # If nothing passes: "insufficient evidence" instead of weak quotes.
+  # Chosen on config/rag_eval.yaml (scripts/run_rag_eval.py), 2026-12-06:
+  # hybrid recall@10 0.76, MRR 0.86, 0 false refusals, 4 of 5 off-topic refused.
+  min_similarity: 0.55
+  keyword_min_similarity: 0.40
+  keyword_min_weight: 0.4
+  max_per_year: 2            # spread quotes across survey years (relaxed if too few)
+  quote_min_words: 6         # category quotes: skip fragments
+  quote_max_words: 120       #   ... and walls of text
+  documents_dir: "data/reference_docs"   # optional reference documents (none yet)
+  chunk_words: 200
+  chunk_overlap: 40
+
+# ---------------------------------------------------------------------------
 # Phase 3 classification settings
 # ---------------------------------------------------------------------------
 classification:

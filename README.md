@@ -126,6 +126,7 @@ streamlit run app/labeling.py                 # label it (local only)
 python scripts/run_program_groups.py          # program roll-up review sheet
 python scripts/run_analytics_report.py        # core results with caveats (local report)
 python scripts/run_theme_discovery.py         # local embeddings + theme discovery review sheet
+python scripts/run_rag_eval.py                # quote retrieval: semantic vs keyword vs hybrid (local review file)
 python -m pytest tests/ -q
 ```
 
@@ -176,6 +177,9 @@ src/uds/
   review/              reference sampling + label storage
   evaluation/          agreement/accuracy metrics + method scoring
   llm/                 AI providers (Ollama, Gemini) + data-protection gate
+  analytics/           availability guard, counts, statistics (Phase 4)
+  semantic/            local embeddings, similar answers, theme discovery (Phase 4)
+  rag/                 keyword index, hybrid quote retrieval, evaluation (Phase 5)
 app/
   labeling.py          Streamlit app for the human reference set
 scripts/
@@ -261,4 +265,5 @@ substitute a proxy and it does not estimate.
 | 2 — Preprocessing + data model | Complete — `scripts/run_build.py` (dataset configs, CSV/Excel, validation, PII scan) |
 | 3 — Theme & sentiment analytics | Complete: team labels and adjudication in; rules, ML and Gemini scored; Gemini v3 chosen and run on all responses |
 | 4 — Quantitative + semantic analytics | Built: availability guard, analytics, local embeddings, similar-answer search, theme discovery (`src/uds/analytics/`, `src/uds/semantic/`; see `docs/08_analytics_guide.md`). Analytics use the Gemini v3 labels. Theme discovery review parked |
-| 5 — Conversational interface | Not started |
+| 5 — Quote retrieval (RAG) | Built: SQLite FTS5 keyword index + local embeddings, hybrid fusion, "insufficient evidence" floor, category quotes from the labels, reference-document hook; no vector database (`src/uds/rag/`; see `docs/09_rag_guide.md`). Hybrid recall@10 0.76, MRR 0.86 on 31 test questions |
+| 6 — Assistant (router + answers) | Not started |

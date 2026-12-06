@@ -162,6 +162,18 @@ def _prepare(conn: sqlite3.Connection, title: str, *, by: str | None,
     return _Scope(d, years, caveats, int(cfg["min_cell_size"]), version)
 
 
+def scope(conn: sqlite3.Connection, *, filters: dict | None = None,
+          years: Iterable[int] | None = None, df: pd.DataFrame | None = None,
+          need_labels: bool = False) -> "_Scope | Result":
+    """
+    The analyzable responses matching `filters` and `years`, after the
+    availability guard. Returns a Result (unavailable/empty) when the guard
+    refuses. Used by retrieval so quotes obey exactly the analytics rules.
+    """
+    return _prepare(conn, "Scope", by=None, filters=filters, years=years, df=df,
+                    need_labels=need_labels)
+
+
 def _groups(d: pd.DataFrame, by: str, min_n: int) -> tuple[list, list[str]]:
     """Group values to report, and a caveat naming the ones too small to show."""
     sizes = d[by].value_counts()
