@@ -71,7 +71,7 @@ def _training_rows(uds: sqlite3.Connection, rev: sqlite3.Connection, source: str
             if key in in_sample:                  # keep the whole sample out of rule training
                 continue
             st = stance.get(rid)
-            rows[rid] = {"response_id": rid, "text": text,
+            rows[rid] = {"response_id": rid, "text": text, "human": False,
                          "stance": st if st in store.STANCES else "unclear",
                          "sentiment": sent.get(rid, "neutral"),
                          "themes": themes.get(rid, set())}
@@ -90,7 +90,7 @@ def _training_rows(uds: sqlite3.Connection, rev: sqlite3.Connection, source: str
             def vote(vals):
                 return max(set(vals), key=vals.count)
             rid, text = texts[key]
-            rows[rid] = {"response_id": rid, "text": text,
+            rows[rid] = {"response_id": rid, "text": text, "human": True,
                          "stance": vote([l.stance for l in labs]),
                          "sentiment": vote([l.sentiment for l in labs]),
                          "themes": {c for c in {c for l in labs for c in l.themes}
@@ -98,7 +98,13 @@ def _training_rows(uds: sqlite3.Connection, rev: sqlite3.Connection, source: str
     return list(rows.values())
 
 
-def train_and_predict(source: str = "rules", verbose: bool = True) -> dict:
+def train_and_predict(source: str = "rules", verbose: bool = True,
+                      human_weight: float = 1.0) -> dict:
+    """
+    human_weight: how much each team-labeled example counts relative to a
+    rule-labeled one (rules+human only). 330 human examples are otherwise
+    drowned out by ~22,700 rule-labeled ones.
+    """
     if source not in SOURCES:
         raise ValueError(f"source must be one of {SOURCES}")
     Tfidf, LogReg = _sklearn()
@@ -109,6 +115,9 @@ def train_and_predict(source: str = "rules", verbose: bool = True) -> dict:
                            "For 'human', the team needs to finish the tuning set first.")
     codes = [t["code"] for t in config.taxonomy()["themes"]]
     version = f"ml-tfidf-lr-v1-{source.replace('+', '_')}"
+    if source == "rules+human" and human_weight != 1:
+        version += f"-w{human_weight:g}"
+    weights = [human_weight if r.get("human") else 1.0 for r in train]
 
     vec = Tfidf(ngram_range=(1, 2), min_df=2, sublinear_tf=True, lowercase=True)
     X = vec.fit_transform([r["text"] for r in train])
@@ -116,7 +125,7 @@ def train_and_predict(source: str = "rules", verbose: bool = True) -> dict:
     def fit(y):
         if len(set(y)) < 2:
             return None                           # can't learn from one class
-        return LogReg(max_iter=2000, class_weight="balanced").fit(X, y)
+        return LogReg(max_iter=2000, class_weight="balanced").fit(X, y, sample_weight=weights)
 
     m_stance = fit([r["stance"] for r in train])
     m_sent = fit([r["sentiment"] for r in train])

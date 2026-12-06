@@ -264,7 +264,16 @@ def _targets(uds: sqlite3.Connection, scope: str, limit: int | None) -> list[sql
             raise RuntimeError("No reference sample found. Run scripts/run_sample.py first.")
     else:
         raise ValueError("scope must be 'reference' or 'all'")
-    return rows[:limit] if limit else rows
+    rows = rows[:limit] if limit else rows
+    # A few analyzable one-word answers (e.g. a missing-value token kept as a
+    # real answer) have no stored text_hash; the cache needs one.
+    out = []
+    for r in rows:
+        d = dict(r)
+        if not d["text_hash"]:
+            d["text_hash"] = normalize.text_hash(d["clean_text"] or "")
+        out.append(d)
+    return out
 
 
 def _log_send(cache: sqlite3.Connection, **f) -> int:

@@ -21,9 +21,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--source", choices=ml.SOURCES, default="rules")
+    ap.add_argument("--human-weight", type=float, default=1.0,
+                    help="weight of each team-labeled example vs a rule-labeled one (rules+human)")
     a = ap.parse_args()
     try:
-        ml.train_and_predict(a.source)
+        ml.train_and_predict(a.source, human_weight=a.human_weight)
     except RuntimeError as exc:
         print(f"STOPPED: {exc}", file=sys.stderr)
         return 1
