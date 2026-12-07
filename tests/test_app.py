@@ -325,6 +325,65 @@ class TestExports:
         assert EX.pdf(a)[:5] == b"%PDF-"
         assert EX.pptx(a)[:2] == b"PK"
 
+    LONG = ("A made-up quote long enough to wrap over several lines in a card: co-op gave "
+            "me two years of work experience, references and a portfolio, and employers in "
+            "my field noticed it straight away when I started interviewing for jobs.")
+
+    def stuffed(self, bot, q, n=4):
+        import pandas as pd
+        a = bot.ask(q)
+        quotes = pd.concat([a.quotes] * n).head(n).copy()
+        quotes["response_id"] = range(9001, 9001 + n)
+        quotes["text"] = self.LONG
+        a.quotes = quotes
+        return a
+
+    @staticmethod
+    def pdf_pages(pdf: bytes) -> int:
+        import re
+        return len(re.findall(rb"/Type /Page[^s]", pdf))
+
+    @pytest.mark.parametrize("q", ["How has co-op changed over time?",
+                                   "Show me quotes about co-op"])
+    def test_answer_fits_on_one_slide_and_one_pdf_page(self, bot, q):
+        import io
+        from pptx import Presentation
+        a = self.stuffed(bot, q)
+        deck = Presentation(io.BytesIO(EX.pptx(a)))
+        assert len(deck.slides) == 1
+        assert self.pdf_pages(EX.pdf(a)) == 1
+        w, h = deck.slide_width, deck.slide_height
+        for sh in deck.slides[0].shapes:                 # nothing runs off the slide
+            assert sh.left >= 0 and sh.top >= 0
+            assert sh.left + sh.width <= w + 1 and sh.top + sh.height <= h + 1
+
+    def test_quotes_end_above_the_data_note(self, bot):
+        import io
+        from pptx import Presentation
+        a = self.stuffed(bot, "How has co-op changed over time?")
+        s = Presentation(io.BytesIO(EX.pptx(a))).slides[0]
+        note = [sh for sh in s.shapes if sh.has_text_frame
+                and sh.text_frame.text.startswith("Data note")][0]
+        cards = [sh for sh in s.shapes if sh.has_text_frame
+                 and sh.text_frame.text.startswith("“")]
+        assert len(cards) == 4
+        assert max(c.top + c.height for c in cards) <= note.top
+
+    def test_quotes_too_long_for_one_slide_move_together(self, bot):
+        """Never a lone quote on a slide: the chart keeps slide 1, all quotes go to slide 2."""
+        import io
+        from pptx import Presentation
+        a = self.stuffed(bot, "How has co-op changed over time?", n=5)
+        a.quotes["text"] = self.LONG * 2
+        deck = Presentation(io.BytesIO(EX.pptx(a)))
+
+        def cards(slide):
+            return [sh for sh in slide.shapes if sh.has_text_frame
+                    and sh.text_frame.text.startswith("“")]
+        assert len(deck.slides) == 2
+        assert not cards(deck.slides[0]) and len(cards(deck.slides[1])) == 5
+        assert self.pdf_pages(EX.pdf(a)) == 1             # the PDF still fits one page
+
 
 # --- the screens (Streamlit AppTest) -------------------------------------------------------
 

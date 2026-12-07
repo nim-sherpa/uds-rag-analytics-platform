@@ -31,7 +31,15 @@ def _load_yaml(path: Path) -> dict[str, Any]:
 
 @lru_cache(maxsize=None)
 def settings() -> dict[str, Any]:
-    return _load_yaml(CONFIG_DIR / "settings.yaml")
+    """
+    settings.yaml. UDS_LABEL_VERSION overrides analytics.label_version, so a
+    synthetic demo (rule-based labels only) can be explored without editing
+    the config the real database uses.
+    """
+    s = _load_yaml(CONFIG_DIR / "settings.yaml")
+    if os.environ.get("UDS_LABEL_VERSION"):
+        s.setdefault("analytics", {})["label_version"] = os.environ["UDS_LABEL_VERSION"]
+    return s
 
 
 @lru_cache(maxsize=None)

@@ -10,11 +10,16 @@ Layout (both formats): white page, Northeastern red only for the small
 text; each quote in its own light-grey card with "year · group · ID"
 underneath.
 
-  PDF   insight -> charts -> quote cards (a card never splits across pages)
-        -> data note; page footer with page numbers.
-  PPT   slide 1: insight as the title, chart on the left, up to 3 quote
-        cards on the right, data note at the bottom; more quotes go on
-        continuation slides (never squeezed); extra charts get a slide each.
+  PDF   ONE page: insight -> charts -> quote cards -> data note, with a
+        footer. To fit, quote text steps down from 10.5 to 8 pt and charts
+        get shorter; anything still too tall is scaled down as a whole.
+  PPT   ONE slide for the answer: insight as the title, chart on the left,
+        every quote card on the right (or two columns with no chart), data
+        note at the bottom. To fit, quote text steps down from 12 to 8 pt and
+        the chart gets narrower. Only if they still don't fit is the answer
+        split: the chart alone on slide 1 and ALL the quotes together on
+        slide 2 (without a chart: half and half), so a slide never carries a
+        lone quote. Extra charts get a slide each.
 """
 
 from __future__ import annotations
@@ -75,7 +80,7 @@ def pdf(a: Answer) -> bytes:
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import inch
-    from reportlab.platypus import (CondPageBreak, HRFlowable, Image, KeepTogether, Paragraph,
+    from reportlab.platypus import (HRFlowable, Image, KeepInFrame, Paragraph,
                                     SimpleDocTemplate, Spacer, Table, TableStyle)
 
     c = colors.HexColor
@@ -98,54 +103,68 @@ def pdf(a: Answer) -> bytes:
     body = style("body")
     head = style("head", fontName="Helvetica-Bold", fontSize=9, leading=12, textColor=c(RED),
                  spaceBefore=4)
-    qtext = style("qt", fontSize=10.5, leading=15)
-    qmeta = style("qm", fontSize=8.5, leading=11, textColor=c(INK_2))
     note = style("note", fontSize=8.5, leading=12.5, textColor=c(INK_2))
     note_h = style("noteh", fontName="Helvetica-Bold", fontSize=8.5, leading=12, textColor=c(INK))
 
     def esc(s):
         return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-    story = [Paragraph("ASK HUSKY", label), Spacer(1, 4),
-             Paragraph(f"Question: {esc(a.question)}", question), Spacer(1, 8),
-             Paragraph(esc(a.insight), insight), Spacer(1, 6)]
-    if a.notice:
-        story += [Paragraph(esc(a.notice), note), Spacer(1, 4)]
-    if a.why:
-        story += [Paragraph(f"<b>Why only part:</b> {esc(a.why)}", body), Spacer(1, 4)]
-    story.append(HRFlowable(width="100%", thickness=0.6, color=c(LINE), spaceBefore=6,
-                            spaceAfter=10))
-
-    for img, ratio in chart_images(a):
-        w = width
-        h = w * ratio
-        if h > 4.6 * inch:                       # keep tall charts on one page
-            h = 4.6 * inch
-            w = h / ratio
-        story += [KeepTogether([Image(io.BytesIO(img), width=w, height=h)]), Spacer(1, 12)]
-
+    imgs = chart_images(a)
     quotes = quote_items(a)
-    if quotes:
-        story += [CondPageBreak(1.6 * inch), Paragraph("WHAT GRADUATES SAID", head),
-                  Spacer(1, 6)]
-        for text, meta in quotes:
-            bar = 2.5
-            card = Table([["", Paragraph(f"“{esc(text)}”", qtext)],
-                          ["", Paragraph(esc(meta), qmeta)]], colWidths=[bar, width - bar])
-            card.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (0, -1), c(RED)),        # accent bar, inside the card
-                ("BACKGROUND", (1, 0), (1, -1), c(CARD)),
-                ("LEFTPADDING", (0, 0), (0, -1), 0), ("RIGHTPADDING", (0, 0), (0, -1), 0),
-                ("LEFTPADDING", (1, 0), (1, -1), 12), ("RIGHTPADDING", (1, 0), (1, -1), 12),
-                ("TOPPADDING", (0, 0), (-1, 0), 9), ("BOTTOMPADDING", (0, 0), (-1, 0), 2),
-                ("TOPPADDING", (0, 1), (-1, 1), 2), ("BOTTOMPADDING", (0, 1), (-1, 1), 9)]))
-            story += [KeepTogether([card]), Spacer(1, 8)]
+    frame_w, frame_h = doc.width - 12, doc.height - 12        # the frame's 6 pt padding
 
-    if a.note_lines:
-        block = [HRFlowable(width="100%", thickness=0.6, color=c(LINE), spaceBefore=8,
-                            spaceAfter=6), Paragraph("Data note", note_h),
-                 Paragraph(esc(note_text(a.note_lines)), note)]
-        story.append(KeepTogether(block))
+    def build(qpt: float, chart_max: float) -> list:
+        qtext = style("qt", fontSize=qpt, leading=qpt * 1.4)
+        qmeta = style("qm", fontSize=max(7, qpt - 2), leading=max(7, qpt - 2) * 1.3,
+                      textColor=c(INK_2))
+        pad = 9 if qpt >= 10 else 6
+        story = [Paragraph("ASK HUSKY", label), Spacer(1, 4),
+                 Paragraph(f"Question: {esc(a.question)}", question), Spacer(1, 8),
+                 Paragraph(esc(a.insight), insight), Spacer(1, 6)]
+        if a.notice:
+            story += [Paragraph(esc(a.notice), note), Spacer(1, 4)]
+        if a.why:
+            story += [Paragraph(f"<b>Why only part:</b> {esc(a.why)}", body), Spacer(1, 4)]
+        story.append(HRFlowable(width="100%", thickness=0.6, color=c(LINE), spaceBefore=6,
+                                spaceAfter=10))
+        for img, ratio in imgs:
+            w = frame_w
+            h = w * ratio
+            if h > chart_max:
+                h = chart_max
+                w = h / ratio
+            story += [Image(io.BytesIO(img), width=w, height=h), Spacer(1, 10)]
+        if quotes:
+            story += [Paragraph("WHAT GRADUATES SAID", head), Spacer(1, 6)]
+            for text, meta in quotes:
+                bar = 2.5
+                card = Table([["", Paragraph(f"“{esc(text)}”", qtext)],
+                              ["", Paragraph(esc(meta), qmeta)]],
+                             colWidths=[bar, frame_w - bar])
+                card.setStyle(TableStyle([
+                    ("BACKGROUND", (0, 0), (0, -1), c(RED)),    # accent bar, inside the card
+                    ("BACKGROUND", (1, 0), (1, -1), c(CARD)),
+                    ("LEFTPADDING", (0, 0), (0, -1), 0), ("RIGHTPADDING", (0, 0), (0, -1), 0),
+                    ("LEFTPADDING", (1, 0), (1, -1), 12), ("RIGHTPADDING", (1, 0), (1, -1), 12),
+                    ("TOPPADDING", (0, 0), (-1, 0), pad), ("BOTTOMPADDING", (0, 0), (-1, 0), 2),
+                    ("TOPPADDING", (0, 1), (-1, 1), 2), ("BOTTOMPADDING", (0, 1), (-1, 1), pad)]))
+                story += [card, Spacer(1, 6 if qpt < 10 else 8)]
+        if a.note_lines:
+            story += [HRFlowable(width="100%", thickness=0.6, color=c(LINE), spaceBefore=8,
+                                 spaceAfter=6), Paragraph("Data note", note_h),
+                      Paragraph(esc(note_text(a.note_lines)), note)]
+        return story
+
+    def height(story: list) -> float:
+        return sum(f.wrap(frame_w, frame_h)[1] + f.getSpaceBefore() + f.getSpaceAfter()
+                   for f in story)
+
+    sizes = [(q, h * inch) for h in (4.6, 3.8, 3.2, 2.6, 2.1)
+             for q in (10.5, 10, 9.5, 9, 8.5, 8)]
+    story = next((st for st in (build(q, h) for q, h in sizes) if height(st) <= frame_h),
+                 None) or build(*sizes[-1])
+    # Whatever is left over is scaled down as a whole: the answer is always one page.
+    story = [KeepInFrame(frame_w, frame_h, story, mode="shrink")]
 
     today = f"{date.today():%B %d, %Y}".replace(" 0", " ")
 
@@ -179,20 +198,42 @@ def note_text(lines: list[str]) -> str:
 
 def _lines(text: str, width_in: float, pt: float) -> int:
     """Rough wrapped line count for Helvetica-like text at `pt` in a box `width_in` wide."""
-    chars = max(10, int(width_in * 72 / (pt * 0.5)))
+    chars = max(10, int(width_in * 72 / (pt * 0.52)))     # a little cautious: never overflow
     return sum(max(1, math.ceil(len(p) / chars)) for p in text.split("\n"))
+
+
+QUOTE_PT = (12, 11, 10.5, 10, 9.5, 9, 8.5, 8)     # quote text sizes tried, largest first
+GAP = 0.14                                         # between quote cards, inches
+
+
+def _meta_pt(pt: float) -> float:
+    return max(7.5, pt - 2.5)
 
 
 def _card_height(text: str, width_in: float, pt: float = 12) -> float:
     lead = pt * 1.25 / 72
-    return 0.22 + _lines(text, width_in - 0.4, pt) * lead + 0.3     # padding + meta line
+    meta = _meta_pt(pt) * 1.3 / 72 + 4 / 72                      # meta line + space before it
+    return 0.24 + _lines(text, width_in - 0.4, pt) * lead + meta   # padding top and bottom
+
+
+def _column_height(items, width_in: float, pt: float) -> float:
+    if not items:
+        return 0.0
+    return sum(_card_height(q[0], width_in, pt) for q in items) + GAP * (len(items) - 1)
+
+
+def _grid_height(items, pt: float, col_w: float = 5.9) -> float:
+    rows = [items[i:i + 2] for i in range(0, len(items), 2)]
+    if not rows:
+        return 0.0
+    return sum(max(_card_height(q[0], col_w, pt) for q in r) for r in rows) + GAP * (len(rows) - 1)
 
 
 def pptx(a: Answer) -> bytes:
     from pptx import Presentation
     from pptx.dml.color import RGBColor
     from pptx.enum.shapes import MSO_SHAPE
-    from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+    from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
     from pptx.util import Inches, Pt
 
     def rgb(h):
@@ -204,7 +245,7 @@ def pptx(a: Answer) -> bytes:
     today = f"{date.today():%B %d, %Y}".replace(" 0", " ")
     pages = []
 
-    def text_box(slide, x, y, w, h, runs, *, anchor=MSO_ANCHOR.TOP, space_after=0):
+    def text_box(slide, x, y, w, h, runs, *, anchor=MSO_ANCHOR.TOP, space_after=0, shrink=False):
         """runs: list of paragraphs, each (text, size, bold, colour)."""
         tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
         tf = tb.text_frame
@@ -212,6 +253,8 @@ def pptx(a: Answer) -> bytes:
         tf.vertical_anchor = anchor
         tf.margin_left = tf.margin_right = Inches(0)
         tf.margin_top = tf.margin_bottom = Inches(0)
+        if shrink:                        # safety net: PowerPoint shrinks text that overflows
+            tf.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
         for i, (t, size, bold, colour) in enumerate(runs):
             p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
             r = p.add_run()
@@ -241,8 +284,8 @@ def pptx(a: Answer) -> bytes:
         pages.append(slide)
         return y + h
 
-    def card(slide, x, y, w, text, meta):
-        h = _card_height(text, w)
+    def card(slide, x, y, w, text, meta, pt=12):
+        h = _card_height(text, w, pt)
         box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(x), Inches(y),
                                      Inches(w), Inches(h))
         box.adjustments[0] = 0.06
@@ -256,34 +299,33 @@ def pptx(a: Answer) -> bytes:
         accent.fill.fore_color.rgb = rgb(RED)
         accent.line.fill.background()
         text_box(slide, x + 0.22, y + 0.12, w - 0.4, h - 0.2,
-                 [(f"“{text}”", 12, False, INK), (meta, 9.5, False, INK_2)],
-                 space_after=4)
+                 [(f"“{text}”", pt, False, INK), (meta, _meta_pt(pt), False, INK_2)],
+                 space_after=4, shrink=True)
         return h
 
-    def place(slide, items, x, y, w, bottom):
+    def place(slide, items, x, y, w, bottom, pt=12):
         """Stack cards from y down to `bottom`; return the ones that didn't fit."""
         left = list(items)
         while left:
-            h = _card_height(left[0][0], w)
+            h = _card_height(left[0][0], w, pt)
             if y + h > bottom:
                 break
-            card(slide, x, y, w, *left[0])
-            y += h + 0.16
+            card(slide, x, y, w, *left[0], pt=pt)
+            y += h + GAP
             left.pop(0)
         return left
 
-    def grid(slide, items, y, bottom, cap=6):
+    def grid(slide, items, y, bottom, pt=12):
         """Two balanced columns, filled row by row; return the quotes that didn't fit."""
         left = list(items)
-        placed = 0
-        while left and placed < cap:
+        while left:
             row = left[:2]
-            h = max(_card_height(q[0], 5.9) for q in row)
+            h = max(_card_height(q[0], 5.9, pt) for q in row)
             if y + h > bottom:
                 break
             for i, q in enumerate(row):
-                card(slide, 0.6 + i * 6.25, y, 5.9, *q)
-            left, placed, y = left[len(row):], placed + len(row), y + h + 0.16
+                card(slide, 0.6 + i * 6.25, y, 5.9, *q, pt=pt)
+            left, y = left[len(row):], y + h + GAP
         return left
 
     quotes = quote_items(a)
@@ -302,31 +344,58 @@ def pptx(a: Answer) -> bytes:
         text_box(s, 0.6, top - 0.08, 12.1, mh, [(msg, 11, False, INK_2)])
         top += mh + 0.12
     content_bottom = note_top - 0.12
+    qy = top + 0.35
     if imgs:
         img, ratio = imgs[0]
-        cw = 7.3 if quotes else 12.1
-        ch = min(cw * ratio, content_bottom - top)
-        cw = ch / ratio
-        s.shapes.add_picture(io.BytesIO(img), Inches(0.6), Inches(top), width=Inches(cw),
-                             height=Inches(ch))
+        best = None
         if quotes:
-            text_box(s, 8.25, top, 4.5, 0.3, [("WHAT GRADUATES SAID", 10, True, RED)])
-            quotes = place(s, quotes[:3], 8.25, top + 0.35, 4.48, content_bottom) + quotes[3:]
+            # Widest chart and largest quote text that still fit every quote beside it.
+            for cw_max in (7.3, 6.6, 5.9, 5.2, 4.6):
+                cw = min(cw_max, (content_bottom - top) / ratio)
+                qx = 0.6 + cw + 0.35
+                qw = 12.73 - qx
+                pt = next((p for p in QUOTE_PT
+                           if qy + _column_height(quotes, qw, p) <= content_bottom), None)
+                if pt is not None:
+                    best = (cw, qx, qw, pt)
+                    break
+        if best:
+            cw, qx, qw, pt = best
+        else:
+            # No quotes, or they can't fit beside the chart even at the smallest size: the
+            # chart takes the whole slide and ALL the quotes go together on the next one.
+            cw = min(12.1, (content_bottom - top) / ratio)
+        s.shapes.add_picture(io.BytesIO(img), Inches(0.6 if best else (SLIDE_W - cw) / 2),
+                             Inches(top), width=Inches(cw), height=Inches(cw * ratio))
+        if best:
+            text_box(s, qx, top, qw, 0.3, [("WHAT GRADUATES SAID", 10, True, RED)])
+            quotes = place(s, quotes, qx, qy, qw, content_bottom, pt)
     elif quotes:
+        pt = next((p for p in QUOTE_PT if qy + _grid_height(quotes, p) <= content_bottom),
+                  None)
+        if pt is None:
+            # Too long for one slide even at the smallest size: half here, half on the next,
+            # so neither slide carries a lone quote.
+            pt, keep = QUOTE_PT[-1], math.ceil(len(quotes) / 2)
+            rest, quotes = quotes[keep:], quotes[:keep]
+        else:
+            rest = []
         text_box(s, 0.6, top, 6, 0.3, [("WHAT GRADUATES SAID", 10, True, RED)])
-        quotes = grid(s, quotes, top + 0.35, content_bottom)
+        quotes = grid(s, quotes, qy, content_bottom, pt) + rest
     if note:
         text_box(s, 0.6, note_top, 12.1, note_h,
                  [("Data note", 9.5, True, INK), (note, 9, False, INK_2)], space_after=2)
 
-    # Continuation slides: remaining quotes in two columns, never squeezed
+    # Continuation slides: only for quotes that couldn't fit even at the smallest size
     while quotes:
         s = prs.slides.add_slide(blank)
-        y0 = chrome(s, "What graduates said (continued)") + 0.3
+        y0 = chrome(s, "What graduates said" if len(pages) == 1 and imgs
+                    else "What graduates said (continued)") + 0.3
         before = len(quotes)
-        quotes = grid(s, quotes, y0, 6.8)
+        pt = next((p for p in QUOTE_PT if y0 + _grid_height(quotes, p) <= 6.8), QUOTE_PT[-1])
+        quotes = grid(s, quotes, y0, 6.8, pt)
         if len(quotes) == before:          # a single very long quote: give it the full width
-            card(s, 0.6, y0, 12.1, *quotes.pop(0))
+            card(s, 0.6, y0, 12.1, *quotes.pop(0), pt=pt)
 
     # Extra charts, one slide each
     for img, ratio in imgs[1:]:

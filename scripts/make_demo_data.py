@@ -11,6 +11,10 @@ inside demo_dir. Then run any app against it with:
     UDS_DB_PATH=demo_dir/uds.db UDS_REVIEW_DB_PATH=demo_dir/review.db \
         streamlit run app/labeling.py
 
+or try Ask Husky on it (no AI, demo labels):
+
+    python scripts/run_app.py --demo demo_dir
+
 Used for demos, screenshots and UI testing, so real student responses are
 never shown outside an authorized session.
 """
@@ -91,6 +95,7 @@ def main() -> int:
     r = sampling.draw(db.connect(), store.connect())
     print(f"Demo ready in {out}: {len(rows)} synthetic responses, {r['items']} sample items.")
     print(f"  UDS_DB_PATH={out / 'uds.db'} UDS_REVIEW_DB_PATH={out / 'review.db'}")
+    print(f"  Ask Husky on it: python scripts/run_app.py --demo {out}")
     return 0
 
 

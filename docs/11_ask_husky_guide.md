@@ -73,6 +73,12 @@ survey asked about advantages over peers, so those can't be answered.
 
 4. **Actions**: Explore in dashboard (with this answer's filters), PDF,
    PowerPoint, Copy.
+   **The PDF is always one page and the slide deck one slide** (2026-12-07).
+   To fit, quote text steps down (PDF 10.5 → 8 pt, slides 12 → 8 pt) and the
+   chart gets shorter (PDF) or narrower (slides); a PDF still too tall is
+   scaled down as a whole. Slides split only if the quotes can't fit even at
+   8 pt: then the chart has slide 1 and all the quotes go together on slide 2,
+   so no slide carries a lone quote. Extra charts get a slide each.
 5. **Suggested follow-ups** (2–3), below the complete answer. Clicking one
    keeps the filters.
 
@@ -182,7 +188,8 @@ follow meaning (sentiment, stance, concern highlight) and a group keeps its
 colour; no change wording without significance; citizenship refused in five
 parts; partial years flagged; follow-ups carry filters; top concerns (routing,
 latest complete year, negative mentions only, too few → limited, no
-per-category labels → can't answer); PDF and PowerPoint build; and the
+per-category labels → can't answer); PDF and PowerPoint build, fit one page /
+slide with four long quotes, and never leave a lone quote on a slide; and the
 screens (Streamlit AppTest): welcome and suggestion pills show (top concerns
 first), no At a glance and no admin switch, suggestions go after the first
 question, Explore opens the dashboard with the answer's filters, Back to chat

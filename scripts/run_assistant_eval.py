@@ -51,7 +51,11 @@ def main() -> int:
                      "n_quotes": len(ans.quotes), "charts": ",".join(c["type"] for c in ans.charts),
                      "follow_ups_answerable": fups_ok, **checks,
                      "pass": all(checks.values()) and fups_ok})
-        answers.append({"question": item["q"], "status": ans.status, "markdown": ans.to_markdown()})
+        answers.append({"question": item["q"], "status": ans.status, "markdown": ans.to_markdown(),
+                        # Human answer review (docs/06 Task 5): what code can't judge.
+                        # Fill each with yes / partly / no, plus a note where useful.
+                        "reviewer": "", "status_right": "", "faithful_to_numbers": "",
+                        "quotes_support_claim": "", "tone_direct_useful": "", "note": ""})
     df = pd.DataFrame(rows)
     n = len(df)
     print(f"{n} questions, {time.time() - t0:.0f}s, insights: {'Gemini' if a.ai else 'template'}\n")

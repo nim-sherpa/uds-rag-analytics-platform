@@ -17,6 +17,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def demo_label_version(path: Path) -> str:
+    """The demo's labels: the newest rule-based version in its database."""
+    import sqlite3
+    if not path.exists():
+        sys.exit(f"No demo database at {path}. Make one: python scripts/make_demo_data.py DIR")
+    with sqlite3.connect(path) as c:
+        row = c.execute("SELECT model_version FROM response_stance "
+                        "GROUP BY model_version ORDER BY MAX(rowid) DESC LIMIT 1").fetchone()
+    if not row:
+        sys.exit(f"The demo database at {path} has no labels. Re-run make_demo_data.py.")
+    return row[0]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8502)
@@ -32,6 +45,7 @@ def main() -> int:
         env["UDS_REVIEW_DB_PATH"] = str(Path(a.demo) / "review.db")
         env["UDS_VECTORS_DIR"] = str(Path(a.demo) / "vectors")
         env["UDS_ASK_HUSKY_AI"] = "0"
+        env["UDS_LABEL_VERSION"] = demo_label_version(Path(a.demo) / "uds.db")
     print(f"Ask Husky: http://localhost:{a.port}")
     return subprocess.call([sys.executable, "-m", "streamlit", "run",
                             str(ROOT / "src" / "uds" / "app" / "main.py"),

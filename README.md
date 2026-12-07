@@ -40,39 +40,23 @@ computed with SQL over the full dataset, every time.
 ## Architecture
 
 ```
-          user question
-                │
-                ▼
-      ┌───────────────────┐
-      │ ROUTER            │  classify intent
-      └─────────┬─────────┘
-                │
-   ┌────────────┼────────────┬──────────────┐
-   ▼            ▼            ▼              ▼
-QUALITATIVE  QUANTITATIVE  COMPARATIVE    MIXED
-semantic     SQL over      SQL group-by   stats + retrieval
-retrieval    full data     across cohorts
-   │            │            │              │
-   └────────────┴─────┬──────┴──────────────┘
-                      ▼
-          ┌───────────────────────┐
-          │ AVAILABILITY GUARD    │  can the data answer this?
-          └───────────┬───────────┘
-                      │  no → "not available in this dataset"
-                      ▼  yes
-          ┌───────────────────────┐
-          │ ANSWER COMPOSER       │  prose + numbers + quotes + caveats
-          └───────────────────────┘
+question ─► router (rules) ─► availability guard ── no ──► "can't answer" + closest questions
+                                     │ yes
+                                     ▼
+                  analytics: SQL over every answer (counts, ranges, significance)
+                                     ▼
+                  quotes: hybrid search (SQLite FTS5 + local embeddings) or by label
+                                     ▼
+                  insight: Gemini via the data-protection gate, validated
+                           against the computed facts, else a template sentence
+                                     ▼
+                  Ask Husky: insight · charts · quotes · data note · PDF / slides
 ```
 
-Four routes, because the client's questions are genuinely four different kinds
-of problem:
-
-- **Qualitative** — *"Show me comments about co-op."* → semantic retrieval
-- **Quantitative** — *"What percentage mentioned co-op?"* → SQL aggregate
-- **Comparative** — *"Undergrad vs grad?"* → SQL group-by with coverage checks
-- **Mixed** — *"Why do grad students value networking more?"* → stats, then
-  retrieval of supporting evidence, then synthesis
+The router sorts each question into a kind of analysis (a ranking, one
+topic's share, a trend, a group comparison, tone, quotes), checks that the
+fields and years can answer it, and only then runs anything. Details:
+[`docs/04_architecture_and_build_plan.md`](docs/04_architecture_and_build_plan.md) §0.
 
 ### Three independent axes
 
@@ -108,6 +92,16 @@ requirement from the SOW and it changes how denominators are computed.
 ```bash
 pip install -r requirements.txt
 ```
+
+**Try it without the real data** (synthetic answers, nothing sent anywhere):
+
+```bash
+python scripts/make_demo_data.py ~/uds-demo   # 1,200 made-up answers, built and labelled (outside the repo)
+python scripts/run_app.py --demo ~/uds-demo   # Ask Husky on them: http://localhost:8502
+python -m pytest tests/ -q                    # 5 checks skip until the real database is built
+```
+
+**With the real data:**
 
 Place the source workbook at `data/raw/UDS_Project_Clean.xlsx` (see
 [`data/README.md`](data/README.md)), then:
@@ -184,8 +178,8 @@ src/uds/
   semantic/            local embeddings, similar answers, theme discovery (Phase 4)
   rag/                 keyword index, hybrid quote retrieval, evaluation (Phase 5)
   assistant/           router, facts, charts, validated AI insight, answers (Phase 6);
-                       figures, At a glance, exports (Phase 7)
-  app/                 Ask Husky screens: chat, dashboard, data (Phase 7)
+                       figures, exports (Phase 7)
+  app/                 Ask Husky screens: chat, Explore dashboard (Phase 7)
 app/
   labeling.py          Streamlit app for the human reference set
 scripts/
@@ -195,8 +189,11 @@ scripts/
   run_classify.py      label every response
   run_export.py        local Excel export (stays in data/)
 docs/
-  01_data_readiness_report.md
-  02_data_dictionary.md
+  01–02                          data readiness report, data dictionary
+  04_architecture_and_build_plan architecture as built (§0) and decisions (§7)
+  05–11                          design and guides per phase (labels, analytics, quotes, assistant, Ask Husky)
+  12_evaluation_report.md        final evaluation results
+  13_known_limitations.md        what it can't do, and what to do about it
 data/                  NEVER COMMITTED — see data/README.md
 ```
 
@@ -273,4 +270,5 @@ substitute a proxy and it does not estimate.
 | 4 — Quantitative + semantic analytics | Built: availability guard, analytics, local embeddings, similar-answer search, theme discovery (`src/uds/analytics/`, `src/uds/semantic/`; see `docs/08_analytics_guide.md`). Analytics use the Gemini v3 labels. Theme discovery review closed: no category gaps on the Gemini labels |
 | 5 — Quote retrieval (RAG) | Built: SQLite FTS5 keyword index + local embeddings, hybrid fusion, "insufficient evidence" floor, category quotes from the labels, reference-document hook; no vector database (`src/uds/rag/`; see `docs/09_rag_guide.md`). Hybrid recall@10 0.76, MRR 0.86 on 31 test questions |
 | 6 — Assistant (router + answers) | Built: rule-based router, availability checks, code-written numbers/charts/data note/limitation answers, Gemini writes only the key insight and follow-ups, validated against the computed results with a template fallback (`src/uds/assistant/`; see `docs/10_assistant_guide.md`). 42/42 test questions correct |
-| 7 — Interface (Ask Husky) | Not started |
+| 7 — Interface (Ask Husky) | Built: Streamlit chat + Explore dashboard, Plotly charts, PDF and PowerPoint exports (`src/uds/app/`; see `docs/11_ask_husky_guide.md`) |
+| 8 — Test, evaluate, document | Done: end-to-end tests on synthetic data (378 tests pass), fresh-clone check, `docs/12_evaluation_report.md`, `docs/13_known_limitations.md`. Human answer review skipped by decision |

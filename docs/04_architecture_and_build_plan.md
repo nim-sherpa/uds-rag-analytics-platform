@@ -1,9 +1,51 @@
 # Architecture & Build Plan: UDS Survey Analysis + RAG Platform
 
-**Status:** Phase 1 output (inspection, architecture, plan). No new code yet.
-**Drafted:** 2026-11-23. Replaces the build order in
-`docs/03_rag_and_qualitative_plan.md`; the RAG design details in 03 still
-apply.
+**Status:** Final (Phase 8, 2026-12-07). Drafted 2026-11-23 as the Phase 1
+plan; §2 and §6 are kept as that plan, and **§0 below is how it was built**.
+Replaces the build order in `docs/03_rag_and_qualitative_plan.md`.
+
+---
+
+## 0. As built (2026-12-07)
+
+```
+question ─► router (rules, config/assistant.yaml)
+              │
+              ▼
+        availability guard ── no ──► "can't answer": why, what the data holds,
+              │ yes                   who could help, closest questions
+              ▼
+        analytics (SQL over all answers: counts, 95% ranges, significance,
+              │    groups under 30 hidden)
+              ▼
+        quotes (hybrid search: SQLite FTS5 + local embeddings, or by label)
+              │
+              ▼
+        insight (Gemini through the data-protection gate, validated
+              │    against the computed facts; else the template sentence)
+              ▼
+        answer: insight · 1–3 charts · 2–4 quotes · data note · follow-ups
+              │
+              ▼
+        Ask Husky (Streamlit chat + Explore dashboard) · PDF · PowerPoint
+```
+
+| Stage | Built | Where | Guide |
+|---|---|---|---|
+| 1. Ingestion | Dataset configs (Excel/CSV), validation report, PII scan, stable IDs | `src/uds/ingest.py`, `config/datasets/` | README |
+| 2–3. Labels | 14 approved categories, stance, judgment sentiment; rules, ML and Gemini compared against 200 team labels; Gemini v3 in use | `src/uds/classify/`, `src/uds/evaluation/` | `docs/06`, `docs/07`, `docs/12` |
+| 4. Analytics + semantic | Guard, analysis functions, local embeddings, theme discovery | `src/uds/analytics/`, `src/uds/semantic/` | `docs/08` |
+| 5. Quote retrieval | Hybrid search, no vector database, insufficient-evidence floor | `src/uds/rag/` | `docs/09` |
+| 6. Assistant | Rule router, code-written answers, validated AI insight | `src/uds/assistant/` | `docs/10` |
+| 7. Interface | Ask Husky chat, Explore dashboard, PDF/PowerPoint export | `src/uds/app/` | `docs/11` |
+| 8. Test, evaluate, document | 378 tests incl. end-to-end on synthetic data; evaluation report; limitations; fresh-clone check | `tests/` | `docs/12`, `docs/13` |
+
+**Changed from the plan:** no ChromaDB (FTS5 + NumPy vectors were enough);
+no VADER or transformer sentiment (dropped 2026-11-30); Gemini instead of a
+local Ollama model (approved 2026-12-05); the router is rules, not an AI
+agent with tools; no FastAPI layer (not wanted, decided 2026-12-07), and
+Streamlit calls the assistant directly; the 7-section app became one chat plus an Explore dashboard, with
+labels reviewed in `app/labeling.py`.
 
 > **Phase numbering.** From here on, phases follow the master prompt's
 > numbering (1–8). The repo's earlier "Phase 1–3" work maps onto the new
@@ -58,7 +100,7 @@ become answerable if UDS supplies a survey that asks about them.
 | **Stage 9. Frontend** | ⬜ | (none) | 7 sections: dashboard, data management, classification & sentiment, analytics, assistant, review, export |
 | **Export** | 🟡 | `scripts/run_export.py` (uncommitted, never run) | Export from the UI; analytical summaries; quote packs |
 | **Governance** | 🟡 | Data folder blocked from git by default, raw file opened read-only, LLM off, `.env` ignored | PII scrub, no raw text in logs, API keys via env vars, provider gate requiring an approval flag |
-| **Docs & tests** | 🟡 | README, readiness report, data dictionary, unit tests | Architecture doc (this file → final), integration tests, evaluation results, limitations |
+| **Docs & tests** | 🟡 | README, readiness report, data dictionary, unit tests | Architecture doc (this file → final), integration tests, evaluation results, limitations *(all done in Phase 8: see §0)* |
 
 ---
 
@@ -175,6 +217,12 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
 ---
 
 ## 7. Open decisions and dependencies
+
+### Decided 2026-12-07 (Phase 8)
+- **No FastAPI layer** (project lead): not wanted. Ask Husky (Streamlit)
+  calls the assistant directly (`Assistant.ask` in
+  `src/uds/assistant/answer.py`). Supersedes the "on a FastAPI backend" part
+  of the 2026-11-23 frontend decision and the FastAPI parts of §3 and §6.
 
 ### Decided 2026-12-07 (Phase 7, Ask Husky)
 - **Interface:** Streamlit + Plotly, local only (`src/uds/app/`, port 8502).
