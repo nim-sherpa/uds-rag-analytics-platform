@@ -34,7 +34,7 @@ own rules. Nobody has checked how often they're right. Human review gives us:
 |---|---|---|---|---|---|
 | 1 | **Calibration round** | 3 (start) | Day 1 of Phase 3 | ~1 h | Task 2 |
 | 2 | **Reference set labeling** (lighter plan) | 3 | Right after calibration; ~1 week window | ~2 h | Choosing classification + sentiment methods |
-| 3 | **Theme discovery review** | 4 | After clustering runs | ~1–1.5 h | Emerging-themes report |
+| 3 | ~~Theme discovery review~~ **Closed 2026-12-06: not needed** (no gaps on the Gemini labels; see `docs/04` decisions) | 4 | After clustering runs | ~1–1.5 h | Emerging-themes report |
 | 4 | **Search relevance check** | 5 | After the first search index | ~1–1.5 h | Choosing the search setup |
 | 5 | **Assistant answer review** | 6 + 8 | After the assistant works end-to-end; again at the final evaluation | ~1.5–2 h each time | Final evaluation report |
 | ongoing | **Review queue** (low-confidence labels) | 7 onward | Whenever you have time; optional | open-ended | Nothing; it improves results |
@@ -111,6 +111,10 @@ macro and weighted averages, confusion matrices and κ, for every method.
 Then a recommendation of which method to use where, for your sign-off.
 
 ## Task 3: theme discovery review (Phase 4, ~1–1.5 hours)
+
+> **Closed 2026-12-06, not needed.** The re-run on the Gemini labels found no
+> category gaps. Kept for reference if a new survey year shows gaps.
+
 Clustering will find ~20–40 groups of similar responses. For each, you see
 its top words and 5–10 example responses and pick one:
 - **Already covered:** matches an existing category (note which).

@@ -125,6 +125,37 @@ answers that don't sit in any dense group. The two methods agree moderately
 (adjusted Rand index 0.41). Short survey answers overlap heavily, so low
 silhouette values are expected.
 
+## Findings to report carefully
+
+### Criticism rose in 2024–26 (checked 2026-12-06)
+
+Share of answers labelled "criticism / disadvantage mentioned" (Gemini v3):
+5–8% a year in 2019–23, then 15–16% in 2024–26.
+
+| | 2019–23 | 2024–26 |
+|---|---|---|
+| Raw share | 5–8% | 15–16% |
+| Adjusted to the 2019–23 mix of level, answer length and college | 5–8% | 10–11% |
+| Stance "no", Gemini labels | 11–16% | 25–28% |
+| Stance "no", rules labels (independent of Gemini) | 9–13% | 18–20% |
+
+- **About half the jump is who answered and how much they wrote.** From
+  2024, answers got longer (median 9–11 words before, 14–15 after; 21+ words
+  went from about a quarter to over a third) and graduate students became a
+  larger share (41–49% in 2019–22, 53–61% after). Longer answers and
+  graduate students mention criticism more.
+- **The other half looks real.** After adjusting, the share still roughly
+  doubles, criticism is up within every length band of 11+ words and within both
+  undergraduates and graduates, and the rules labels show the same rise in
+  "no" answers, so it isn't a Gemini labelling artifact.
+- **Ask UDS what changed in 2024.** The question wording in the data is the
+  same every year, but the sudden jump in answer length suggests the survey
+  itself changed (required field, placement, platform, invitation wording).
+  Until that's known, report the rise with both the raw and adjusted figures
+  and this caveat.
+- 2016–18 aren't comparable: no level field in 2016–17, and 2018 is almost
+  all graduate students.
+
 ## Checks
 
 `tests/test_semantic.py` checks the embedding cache, search and discovery

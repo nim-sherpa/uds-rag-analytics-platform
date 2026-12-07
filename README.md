@@ -264,6 +264,6 @@ substitute a proxy and it does not estimate.
 | 1 — Data readiness audit | Complete — see `docs/01_data_readiness_report.md` |
 | 2 — Preprocessing + data model | Complete — `scripts/run_build.py` (dataset configs, CSV/Excel, validation, PII scan) |
 | 3 — Theme & sentiment analytics | Complete: team labels and adjudication in; rules, ML and Gemini scored; Gemini v3 chosen and run on all responses |
-| 4 — Quantitative + semantic analytics | Built: availability guard, analytics, local embeddings, similar-answer search, theme discovery (`src/uds/analytics/`, `src/uds/semantic/`; see `docs/08_analytics_guide.md`). Analytics use the Gemini v3 labels. Theme discovery review parked |
+| 4 — Quantitative + semantic analytics | Built: availability guard, analytics, local embeddings, similar-answer search, theme discovery (`src/uds/analytics/`, `src/uds/semantic/`; see `docs/08_analytics_guide.md`). Analytics use the Gemini v3 labels. Theme discovery review closed: no category gaps on the Gemini labels |
 | 5 — Quote retrieval (RAG) | Built: SQLite FTS5 keyword index + local embeddings, hybrid fusion, "insufficient evidence" floor, category quotes from the labels, reference-document hook; no vector database (`src/uds/rag/`; see `docs/09_rag_guide.md`). Hybrid recall@10 0.76, MRR 0.86 on 31 test questions |
 | 6 — Assistant (router + answers) | Not started |

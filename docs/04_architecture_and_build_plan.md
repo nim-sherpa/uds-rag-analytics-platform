@@ -187,12 +187,15 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
   23,207 of 23,218 analyzable responses labeled; 11 held back on purpose.
   The handoff checks in `tests/test_analytics.py` still verify the rules
   labels explicitly.
-- **Theme discovery review parked** (project lead). Re-run on the Gemini
-  labels: **no candidate gaps remain** (no discovered group has 25%+ of its
-  answers without a category; the earlier gaps were mostly rules-label
-  misses). Boston location is still split across co-op, career and
-  networking (no single category above 34%), so it could become its own
-  category if UDS wants location reported.
+- **Theme discovery review closed, not needed** (project lead). Re-run on the
+  Gemini labels: **no candidate gaps remain** (no discovered group has 25%+
+  of its answers without a category; the earlier gaps were mostly
+  rules-label misses), so the approved categories stand. Two follow-ups only:
+  (1) optional question for UDS: Boston location is split across co-op,
+  career and networking (no single category above 34%); it becomes its own
+  category only if UDS wants location reported; (2) re-run
+  `scripts/run_theme_discovery.py` when a new survey year is added, to check
+  for new topics (no full review needed unless gaps appear).
 - **Phase 5: no vector database** (supersedes ChromaDB in §3 and §6). The
   Phase 4 vector cache (NumPy, ~18k texts) is searched directly, and keyword
   search is SQLite FTS5 inside `uds.db`. Filters reuse the analytics scope,
