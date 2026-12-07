@@ -59,6 +59,7 @@ class Result:
     caveats: list[str] = field(default_factory=list)
     tests: list[dict] = field(default_factory=list)
     reason: str = ""                  # why unavailable / empty
+    suppressed: list = field(default_factory=list)   # groups hidden (fewer than min_cell_size)
 
     @property
     def ok(self) -> bool:
@@ -174,6 +175,12 @@ def scope(conn: sqlite3.Connection, *, filters: dict | None = None,
                     need_labels=need_labels)
 
 
+def _small(d: pd.DataFrame, by: str, min_n: int) -> list:
+    """Group values with too few responses to show (kept so charts can say so)."""
+    sizes = d[by].value_counts()
+    return sorted((g for g, n in sizes.items() if n < min_n), key=str)
+
+
 def _groups(d: pd.DataFrame, by: str, min_n: int) -> tuple[list, list[str]]:
     """Group values to report, and a caveat naming the ones too small to show."""
     sizes = d[by].value_counts()
@@ -198,7 +205,7 @@ def _row(k: int, n: int, conf: float) -> dict:
 
 
 def _finish(title: str, sc: _Scope, table: pd.DataFrame, *, filters, by,
-            tests=None, extra_caveats=()) -> Result:
+            tests=None, extra_caveats=(), suppressed=None) -> Result:
     extra_caveats = list(extra_caveats)
     if any(t.get("significant") and t.get("effect") == "negligible" for t in tests or []):
         extra_caveats.append(
@@ -207,7 +214,8 @@ def _finish(title: str, sc: _Scope, table: pd.DataFrame, *, filters, by,
             "not just the p-value.")
     return Result(title, "ok", table=table, base_n=len(sc.df), label_version=sc.version,
                   years=sc.years, filters=filters or {}, by=by,
-                  caveats=sc.caveats + list(extra_caveats), tests=tests or [])
+                  caveats=sc.caveats + list(extra_caveats), tests=tests or [],
+                  suppressed=list(suppressed or []))
 
 
 # ---------------------------------------------------------------------------
@@ -278,7 +286,7 @@ def distribution(conn: sqlite3.Connection, metric: str, *, by: str | None = None
             extra.append("Some groups have very few responses in a category, so the "
                          "significance test is approximate.")
     return _finish(title, sc, pd.DataFrame(rows), filters=filters, by=by, tests=tests,
-                   extra_caveats=notes + extra)
+                   extra_caveats=notes + extra, suppressed=_small(sc.df, by, sc.min_n))
 
 
 def theme_share(conn: sqlite3.Connection, *, themes: Iterable[str] | None = None,
@@ -334,7 +342,7 @@ def theme_share(conn: sqlite3.Connection, *, themes: Iterable[str] | None = None
         extra.append(f"{len(codes)} categories were tested at once; p-values are "
                      "Holm-adjusted so chance differences aren't reported as real.")
     return _finish(title, sc, pd.DataFrame(rows), filters=filters, by=by, tests=tests,
-                   extra_caveats=notes + extra)
+                   extra_caveats=notes + extra, suppressed=_small(sc.df, by, sc.min_n))
 
 
 def trend(conn: sqlite3.Connection, metric: str, value: str, *,
@@ -379,7 +387,8 @@ def trend(conn: sqlite3.Connection, metric: str, value: str, *,
                       **c, "significant": bool(c["p_value"] < alpha) if not math.isnan(c["p_value"]) else False})
     extra = notes + ["Each year is a different graduating cohort, not the same people over time."]
     return _finish(title, sc, pd.DataFrame(rows), filters=filters, by="survey_year",
-                   tests=tests, extra_caveats=extra)
+                   tests=tests, extra_caveats=extra,
+                   suppressed=_small(sc.df, "survey_year", sc.min_n))
 
 
 def response_length(conn: sqlite3.Connection, *, by: str | None = None,
@@ -418,7 +427,7 @@ def response_length(conn: sqlite3.Connection, *, by: str | None = None,
                           f"{guard.LABELS[by].lower()}?", **t,
                           "significant": bool(t["p_value"] < alpha) if not math.isnan(t["p_value"]) else False})
     return _finish(title, sc, pd.DataFrame(rows), filters=filters, by=by, tests=tests,
-                   extra_caveats=notes)
+                   extra_caveats=notes, suppressed=_small(sc.df, by, sc.min_n) if by else [])
 
 
 def category_sentiment(conn: sqlite3.Connection, *, themes: Iterable[str] | None = None,
@@ -463,4 +472,52 @@ def category_sentiment(conn: sqlite3.Connection, *, themes: Iterable[str] | None
                  "'Uncertain' is neutral by definition.")
     res = _finish(title, sc, pd.DataFrame(rows), filters=filters, by=None, extra_caveats=notes)
     res.denominator = "mentions of the category that have a per-category sentiment label"
+    return res
+
+
+def negative_mentions(conn: sqlite3.Connection, *, filters: dict | None = None,
+                      years: Iterable[int] | None = None, df: pd.DataFrame | None = None,
+                      exclude: Iterable[str] = ()) -> Result:
+    """
+    Top concerns: for each category, the share of ALL answers in scope that
+    mention it negatively (per-category sentiment = negative). Categories
+    in `exclude` (summary codes such as 'disadvantage_mentioned', which say
+    THAT someone was critical, not WHAT about) and categories with fewer
+    than min_cell_size negative mentions are left out.
+    """
+    title = "Areas most often criticised"
+    df = df if df is not None else fr.load(conn)
+    version = df.attrs.get("label_version", fr.label_version())
+    asp = fr.aspects(conn, version)
+    if asp.empty:
+        return Result(title, "unavailable", label_version=version, reason=(
+            f"The current labels ('{version}') don't include per-category sentiment, which "
+            "is needed to tell what answers criticise."))
+    sc = _prepare(conn, title, by=None, filters=filters, years=years, df=df)
+    if isinstance(sc, Result):
+        return sc
+    conf = float(fr.settings()["confidence_level"])
+    labels = fr.theme_labels()
+    exclude = set(exclude)
+    neg = asp[(asp["sentiment"] == "negative") & asp["response_id"].isin(sc.df["response_id"])]
+    counts = neg.groupby("theme_code")["response_id"].nunique()
+    rows, small = [], []
+    for code, k in counts.items():
+        if code in exclude or code not in labels:
+            continue
+        if k < sc.min_n:
+            small.append(labels[code])
+            continue
+        rows.append({"theme_code": code, "theme": labels[code], **_row(int(k), len(sc.df), conf)})
+    notes = ["Share of all answers in scope that criticise each area; an answer can "
+             "criticise several."]
+    if small:
+        notes.append(f"Areas criticised in fewer than {sc.min_n} answers aren't shown.")
+    if not rows:
+        return Result(title, "empty", label_version=version, years=sc.years,
+                      filters=filters or {}, reason=(
+                          f"No area is criticised in at least {sc.min_n} answers in this scope."))
+    table = pd.DataFrame(rows).sort_values("pct", ascending=False, ignore_index=True)
+    res = _finish(title, sc, table, filters=filters, by=None, extra_caveats=notes)
+    res.denominator = "analyzable responses; a category counts if it is mentioned negatively"
     return res

@@ -33,7 +33,7 @@ NUMWORDS = (r"two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen
             r"forty|fifty|sixty|seventy|eighty|ninety|hundred|hundreds|thousand|thousands|dozen|"
             r"dozens|million|majority|minority")
 SIG = r"significant(?:ly)?"
-STABLE = r"stable|steady|unchanged|flat|consistent|no (?:clear |real |significant )?change"
+STABLE = r"about the same|similar|stable|steady|unchanged|flat|consistent|no (?:clear |real |significant )?change"
 CAUSAL = (r"because|caus\w*|due to|leads? to|led to|result(?:s|ed)? in|driven by|drives?|"
           r"impact\w*|effect of|thanks to|attribut\w*")
 # Words that misread what the survey measured (it records what people wrote).

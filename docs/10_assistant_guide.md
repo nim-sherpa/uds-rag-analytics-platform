@@ -134,27 +134,25 @@ results by college" is dropped, and code-made follow-ups fill the gap.
 | Two years compared | dumbbell |
 | One number | stat tile |
 
-Charts are specifications (type, finding as title, n, rows); Phase 7 draws
-them in the NU palette.
+Charts are specifications (type, finding as title, n, rows); `figures.py`
+draws them in the NU palette (see `docs/11_ask_husky_guide.md` §5).
 
 ---
 
-## 4b. Data note: only what helps (decided 2026-12-06)
+## 4b. Data note: only what helps (decided 2026-12-06, updated 2026-12-07)
 
-The data note is short and specific to the answer. It never repeats what
-the answer already says, and leaves out general boilerplate.
+The data note is short and specific to the answer: one line each, shown only
+when it applies (base and filters, filters kept from the last question,
+years left out, a partial year, hidden groups, the accuracy of the measure,
+the trend and quotes reminders, the label version). The full table is in
+`docs/11_ask_husky_guide.md` §2.
 
-| Line | When it appears |
-|---|---|
-| "Based on N answers from [group], [years]." | Always, for answers with figures. Quote answers say "Quotes from [group], [years]. They are examples, not counts." |
-| "Not shown (fewer than 30 answers): [groups]." | Only if a group was actually hidden. A hidden group doesn't make the answer partial |
-| One reliability line for the measure used | Advantage yes/no: 84% agreement with the team. Positive/negative: 83%, and what it means. Topics: "less exact", plus "treat gaps of a few points with caution" only when comparing |
-| "Each year is a different graduating class." | Trends only |
-| "Quotes are examples, not counts." | Figures shown with supporting quotes |
+The accuracy figures are **read from the latest evaluation of the active
+labels** (`review.db`, `eval_run`, test set) by `assistant/accuracy.py`, not
+written into config; the wording is in `config/assistant.yaml`
+(`answer.reliability`, with `{stance}`, `{sentiment}`, `{themes}`, `{n}`).
 
-Left out on purpose: years dropped (already in **Why**), "groups under 30
-aren't shown" when none were, model names and scores like F1, and any data
-note on "can't answer" or "clarify" replies.
+There is no data note on "can't answer" or "clarify" replies.
 
 ## 5. Results (2026-12-06)
 

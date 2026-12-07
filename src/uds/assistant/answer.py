@@ -35,6 +35,7 @@ from ..analytics import frame as fr
 from ..analytics import guard
 from ..analytics import queries as Q
 from ..rag import retrieve as R
+from . import accuracy as ACC
 from . import charts as CH
 from . import facts as FX
 from . import insight as INS
@@ -50,6 +51,24 @@ QUOTE_COLS = ["response_id", "survey_year", "college", "level_group", "program_g
 
 def answer_settings() -> dict:
     return RT.vocab()["answer"]
+
+
+def app_settings() -> dict:
+    """config/app.yaml: partial years, who to ask, what the survey covers."""
+    p = config.resolve("config/app.yaml")
+    return config._load_yaml(p) if p.exists() else {}
+
+
+def partial_years() -> list[int]:
+    return [int(y) for y in app_settings().get("partial_years", [])]
+
+
+def group_of(q) -> str:
+    """The respondent group shown next to a quote: level, else college."""
+    lv = str(q.get("level_group") or "")
+    if lv and lv != "Not Available":
+        return FX._group_label(lv).capitalize()
+    return str(q.get("college") or "")
 
 
 @dataclass
@@ -68,8 +87,16 @@ class Answer:
     follow_ups: list[str] = field(default_factory=list)
     options: list[str] = field(default_factory=list)      # clarify choices
     data_note: str = ""
+    note_lines: list[str] = field(default_factory=list)   # the data note, one line each
+    notice: str = ""                         # e.g. the low-count caution for an asked-about year
     caveats: list[str] = field(default_factory=list)
     facts: list[str] = field(default_factory=list)
+    # "Can't answer": the reason (why), what the data has, the closest answerable
+    # questions (instead) and who could help, written as one message.
+    data_has: str = ""
+    who_to_ask: str = ""
+    explore: dict | None = None              # dashboard view + filters for "Explore"
+    label_version: str = ""
 
     @property
     def badge(self) -> str:
@@ -82,14 +109,21 @@ class Answer:
                 "charts": self.charts, "tables": self.tables,
                 "quotes": self.quotes.to_dict(orient="records"), "why": self.why,
                 "instead": self.instead, "follow_ups": self.follow_ups, "options": self.options,
-                "data_note": self.data_note, "caveats": self.caveats}
+                "data_note": self.data_note, "note_lines": self.note_lines, "notice": self.notice,
+                "caveats": self.caveats, "data_has": self.data_has,
+                "who_to_ask": self.who_to_ask, "explore": self.explore,
+                "label_version": self.label_version}
 
     def to_markdown(self, *, show_quotes: bool = True) -> str:
         out = [f"{self.badge} **{self.insight}**"]
+        if self.notice:
+            out.append(f"*{self.notice}*")
         if self.options:
             out.append(" · ".join(f"[{o}]" for o in self.options))
-        if self.why:
-            out.append(f"**Why:** {self.why}")
+        if self.why and self.status == PARTIAL:
+            out.append(f"**Why only part:** {self.why}")
+        elif self.why or self.data_has:
+            out.append(" ".join(x for x in (self.why, self.data_has) if x))
         for c in self.charts:
             out.append(f"*Chart ({c['type']}): {c['title']} (n = {c['n']:,})*")
         for t in self.tables:
@@ -101,11 +135,15 @@ class Answer:
             out.append("**What graduates said:**")
             for _, q in self.quotes.iterrows():
                 same = f" (×{int(q['n_same_text'])})" if q.get("n_same_text", 1) > 1 else ""
-                out.append(f"> {q['text']} — *{int(q['survey_year'])}, R{int(q['response_id'])}*{same}")
+                who = group_of(q)
+                out.append(f"> {q['text']} — *{int(q['survey_year'])}"
+                           f"{', ' + who if who else ''}, R{int(q['response_id'])}*{same}")
         if self.data_note:
             out.append(f"*Data note: {self.data_note}*")
         # Suggestions sit BELOW the finished answer, set apart, as follow-ups.
         suggest = []
+        if self.who_to_ask:
+            suggest.append(self.who_to_ask)
         if self.instead:
             suggest.append("**Here's what I can show you instead:**\n"
                            + "\n".join(f"→ {x}" for x in self.instead))
@@ -137,27 +175,33 @@ class Assistant:
             self._ctx = R.context(self.conn)
         return self._ctx
 
-    def _field_checks(self, plan: RT.Plan) -> tuple[str | None, list[str], list[int]]:
-        """(reason it can't be answered, partial-answer notes, excluded years)."""
+    def _field_checks(self, plan: RT.Plan) -> tuple[str | None, list[str], list[int], list[str]]:
+        """
+        (reason it can't be answered, partial-answer notes, excluded years,
+        data-note lines saying which years were left out and why, briefly).
+        """
         fields = [f for f in ([plan.by] if plan.by else []) + list(plan.filters)
                   if f and f != "survey_year"]
-        notes, excluded = [], []
+        notes, excluded, left_out = [], [], []
         for f in fields:
             a = guard.check(self.conn, f, plan.years or None)
             if a.status == guard.UNAVAILABLE:
-                return a.reason, [], []
+                return a.reason, [], [], []
             if a.status == guard.PARTIAL:
                 notes.append(a.reason)
                 excluded += a.excluded_years
+                when = "that year" if len(a.excluded_years) == 1 else "those years"
+                left_out.append(f"Years left out: {guard._years_text(a.excluded_years)} "
+                                f"(no {guard.LABELS.get(f, f).lower()} data for {when}).")
         if plan.years:
             inside = [y for y in plan.years if y in self.years]
             if not inside:
                 return (f"The survey covers {guard._years_text(self.years)}, so there are no "
-                        f"answers for {guard._years_text(plan.years)}."), [], []
+                        f"answers for {guard._years_text(plan.years)}."), [], [], []
             if len(inside) < len(plan.years):
                 notes.append(f"The survey has no answers for "
                              f"{guard._years_text([y for y in plan.years if y not in inside])}.")
-        return None, notes, sorted(set(excluded))
+        return None, notes, sorted(set(excluded)), left_out
 
     def can_answer(self, question: str) -> bool:
         """Router + guard only (no computation): used to vet suggested follow-ups."""
@@ -167,7 +211,7 @@ class Assistant:
         if p.intent == RT.QUOTES and not p.themes and not re.search(
                 r"\b(say|said|saying|quotes?|comments?|examples?|mention\w*)\b", question.lower()):
             return False        # vague ("What are the results by college?")
-        reason, _, _ = self._field_checks(p)
+        reason, _, _, _ = self._field_checks(p)
         return reason is None
 
     def _clean_quotes(self, quotes: pd.DataFrame, n_scope: int) -> tuple[pd.DataFrame, list[str]]:
@@ -185,12 +229,45 @@ class Assistant:
         k = int(answer_settings()["max_quotes"])
         return q[[c for c in QUOTE_COLS if c in q]].head(k).reset_index(drop=True), notes
 
-    def _theme_quotes(self, themes: list[str], plan: RT.Plan, k: int, question: str | None):
+    def latest_complete_year(self) -> int:
+        """Newest survey year not listed in config/app.yaml partial_years."""
+        done = [y for y in self.years if y not in partial_years()]
+        return (done or self.years)[-1]
+
+    def few_response_years(self, years: list[int]) -> list[int]:
+        """
+        Years (from partial_years) whose recorded answers are well below earlier
+        years: fewer than few_responses_ratio x the median of the years before.
+        Counted from the data, so the caution disappears if the count catches up.
+        It says "fewer recorded responses", not a lower response rate: the
+        survey has no invitation counts.
+        """
+        ratio = float(app_settings().get("few_responses_ratio", 0.6))
+        counts = self.df[self.df["is_analyzable"] == 1].groupby("survey_year").size()
+        out = []
+        for y in partial_years():
+            if y not in years or y not in counts.index:
+                continue
+            earlier = counts[counts.index < y]
+            if len(earlier) and counts[y] < ratio * float(earlier.median()):
+                out.append(y)
+        return out
+
+    @staticmethod
+    def few_responses_text(years: list[int]) -> str:
+        verb = "has" if len(years) == 1 else "have"
+        return (f"{guard._years_text(years)} {verb} fewer recorded responses than previous "
+                "years, so comparisons with earlier years should be interpreted with caution.")
+
+    def _theme_quotes(self, themes: list[str], plan: RT.Plan, k: int, question: str | None,
+                      *, sentiment: str | None = None, years: list[int] | None = None):
         """Quotes from one or more categories (labels), interleaved."""
         parts, n_scope, n_rel = [], 0, 0
+        years = years or plan.years or None
         for t in themes:
-            r = R.quotes_for_theme(self.conn, t, filters=plan.filters, years=plan.years or None,
-                                   k=k, question=question, ctx=self.ctx, df=self.df)
+            r = R.quotes_for_theme(self.conn, t, filters=plan.filters, years=years, k=k,
+                                   question=question, sentiment=sentiment, ctx=self.ctx,
+                                   df=self.df)
             if r.ok:
                 parts.append(r.quotes.assign(_o=range(len(r.quotes))))
                 n_scope = max(n_scope, r.n_searched)
@@ -199,18 +276,20 @@ class Assistant:
             return pd.DataFrame(), 0, 0, []
         q = pd.concat(parts).sort_values("_o", kind="stable").drop(columns="_o")
         q = q.drop_duplicates("response_id").head(k)
-        sc = Q.scope(self.conn, filters=plan.filters, years=plan.years or None, df=self.df)
+        sc = Q.scope(self.conn, filters=plan.filters, years=years, df=self.df)
         ok = not isinstance(sc, Q.Result)
         return q, (len(sc.df) if ok else 0), n_rel, (sc.years if ok else [])
 
     def _data_note(self, plan: RT.Plan, base_n: int | None, years: list[int], *,
                    hidden: str | None, quote_notes: list[str], quotes_shown: bool,
-                   used_labels: bool) -> str:
+                   used_labels: bool, left_out: list[str] | None = None) -> list[str]:
         """
-        Only what helps read THIS answer: what it is based on, groups that
-        were hidden (if any), one line on how reliable the measure used is,
-        and the trend / quotes reminders where they apply. Years left out
-        are explained in "Why", so they aren't repeated here.
+        The data note, one short line each, and only lines that apply to THIS
+        answer (agreed with UDS 2026-12-06): what it is based on (base size,
+        filters, years), filters kept from the last question, years left
+        out, a partial year, groups hidden for size, how accurate the measure
+        is (from the evaluation results), the trend and quotes reminders,
+        and the label version.
         """
         s = answer_settings()
         scope = ""
@@ -218,37 +297,86 @@ class Assistant:
             scope = " from " + ", ".join(
                 ", ".join(map(FX._group_label, v)) if isinstance(v, list) else FX._group_label(v)
                 for v in plan.filters.values())
-        yrs = guard._years_text(years or self.years)
+        years = years or self.years
+        yrs = guard._years_text(years)
         if base_n:
-            parts = [f"Based on {base_n:,} answers{scope}, {yrs}."]
+            lines = [f"Based on {base_n:,} answers{scope}, {yrs}."]
         else:                                   # quotes only
             who = scope[len(" from "):] if scope else "answers"
-            return " ".join([f"Quotes from {who}, {yrs}. They are examples, not counts."]
-                            + quote_notes)
+            lines = [f"Quotes from {who}, {yrs}. They are examples, not counts."]
+        if "filters" in plan.inherited or "years" in plan.inherited:
+            lines.append("Filters kept from your last question.")
+        lines += left_out or []          # each with its reason, in a few words
+        few = [y for y in self.few_response_years(years) if y not in (plan.years or [])]
+        if few:                     # (asked-about years get the same caution at the top)
+            lines.append(self.few_responses_text(few))
+        if not base_n:
+            return lines + quote_notes
         if hidden:
-            parts.append(hidden)
-        parts += quote_notes
+            lines.append(hidden)
+        lines += quote_notes
         if used_labels:
             rel = s["reliability"]
-            if plan.intent in (RT.SENTIMENT, RT.CATEGORY_SENTIMENT) or plan.metric == "sentiment":
-                parts.append(rel["sentiment"])
+            if plan.intent == RT.CONCERNS:
+                kind = "concerns"
+            elif plan.intent in (RT.SENTIMENT, RT.CATEGORY_SENTIMENT) or plan.metric == "sentiment":
+                kind = "sentiment"
             elif plan.intent == RT.STANCE or plan.metric == "stance":
-                parts.append(rel["stance"])
+                kind = "stance"
             elif plan.intent in (RT.RANKING, RT.THEME, RT.TREND):
                 single = plan.intent == RT.THEME and not plan.by and len(plan.themes) == 1
-                parts.append(rel["theme"] if single else rel["theme_compare"])
+                kind = "theme" if single else "theme_compare"
+            else:
+                kind = None
+            if kind:
+                lines.append(ACC.line(kind, rel[kind]))
         if plan.intent == RT.TREND:
-            parts.append(s["trend_note"])
+            lines.append(s["trend_note"])
         if quotes_shown:
-            parts.append(s["quotes_note"])
-        return " ".join(parts)
+            lines.append(s["quotes_note"])
+        if used_labels:
+            lines.append(f"Label version: {self.df.attrs.get('label_version', '')}.")
+        return lines
+
+    def _explore(self, plan: RT.Plan, top_theme: str | None = None) -> dict | None:
+        """Which dashboard view opens from "Explore", with this answer's filters."""
+        base = {"filters": dict(plan.filters), "years": list(plan.years)}
+        theme = top_theme or (plan.themes[0] if plan.themes else None)
+        if plan.intent == RT.CONCERNS:
+            return None if not theme else {"filters": dict(plan.filters),
+                                           "years": [self.latest_complete_year()]
+                                           if not plan.years else list(plan.years),
+                                           "view": "quotes", "metric": "theme", "value": theme,
+                                           "sentiment": "negative"}
+        if plan.intent == RT.QUOTES or plan.intent == RT.CATEGORY_SENTIMENT:
+            if not theme:
+                return None
+            return base | {"view": "quotes", "metric": "theme", "value": theme}
+        if plan.intent == RT.LENGTH or plan.intent == RT.OVERVIEW:
+            return None
+        metric = plan.metric or ("theme" if theme else "stance" if plan.intent == RT.STANCE
+                                 else "sentiment" if plan.intent == RT.SENTIMENT else None)
+        if plan.intent in (RT.THEME, RT.RANKING):
+            metric = "theme"
+        if not metric:
+            return None
+        value = {"theme": theme, "stance": "yes", "sentiment": "positive"}[metric]
+        if value is None:
+            return None
+        if plan.by and plan.by != "survey_year":
+            return base | {"view": "groups", "metric": metric, "value": value, "by": plan.by}
+        return base | {"view": "trend", "metric": metric, "value": value}
 
     def _defaults(self, plan: RT.Plan, top_theme: str | None = None) -> list[str]:
         """Code-made follow-ups, all answerable."""
         code = top_theme or (plan.themes[0] if plan.themes else "")
         name = FX.short(code) if code else ""
         out = []
-        if plan.intent == RT.RANKING:
+        if plan.intent == RT.CONCERNS:
+            out = [f"What do graduates say about {name}?",
+                   f"How do undergraduates and graduate students compare on {name}?",
+                   "Has criticism increased over time?"]
+        elif plan.intent == RT.RANKING:
             out = [f"How has {name} changed over time?",
                    f"How do undergraduates and graduate students compare on {name}?",
                    f"What do graduates say about {name}?"]
@@ -307,7 +435,7 @@ class Assistant:
                           options=plan.options)
         if plan.intent == RT.CANNOT:
             return self._cannot(plan)
-        reason, partial_notes, excluded = self._field_checks(plan)
+        reason, partial_notes, excluded, left_out = self._field_checks(plan)
         if reason:
             return self._cannot(plan, reason)
 
@@ -364,8 +492,16 @@ class Assistant:
             if small:
                 names = re.sub(r"\s*\(n=\d+\)", "", small.split(":", 1)[1]).strip().rstrip(".")
                 hidden = f"Not shown (fewer than {self.min_n} answers): {names}."
-            if plan.want_quotes and plan.themes:
-                quotes, n_scope_q, _, _ = self._theme_quotes(plan.themes[:1], plan, 3, plan.question)
+            # Evidence: 2-4 quotes from the category the answer is about.
+            q_theme = (plan.themes[:1] if plan.themes else
+                       [r.table.sort_values("pct", ascending=False)["theme_code"].iloc[0]]
+                       if plan.intent in (RT.RANKING, RT.CONCERNS) else [])
+            if q_theme and plan.intent != RT.CATEGORY_SENTIMENT:
+                kq = int(answer_settings().get("max_quotes_numeric", 3))
+                neg = plan.intent == RT.CONCERNS
+                quotes, n_scope_q, _, _ = self._theme_quotes(
+                    q_theme, plan, kq, None if neg else plan.question,
+                    sentiment="negative" if neg else None, years=r.years if neg else None)
 
         quotes, qnotes = self._clean_quotes(quotes, n_scope_q if not quotes.empty else 10 ** 9)
         if f is None:
@@ -392,7 +528,7 @@ class Assistant:
             ins = INS.write(self.conn, question, f, quotes=quotes, caveats=caveats,
                             follow_up_ok=self.can_answer, provider_name=self.provider)
         top = None
-        if results and plan.intent == RT.RANKING:
+        if results and plan.intent in (RT.RANKING, RT.CONCERNS):
             top = results[0].table.sort_values("pct", ascending=False)["theme_code"].iloc[0]
         fups = list(ins.follow_ups)
         for d in self._defaults(plan, top):
@@ -408,18 +544,28 @@ class Assistant:
                 chart_list.append(c)
         base_n = results[0].base_n if results else None
         yrs_used = results[0].years if results else (q_years or plan.years or self.years)
-        note = self._data_note(plan, base_n, yrs_used, hidden=hidden, quote_notes=qnotes,
-                               quotes_shown=not quotes.empty, used_labels=used_labels)
+        lines = self._data_note(plan, base_n, yrs_used, hidden=hidden, quote_notes=qnotes,
+                                quotes_shown=not quotes.empty, used_labels=used_labels,
+                                left_out=left_out)
+        asked_few = self.few_response_years(plan.years or [])
+        notice = self.few_responses_text(asked_few) if asked_few else ""
         insight = ins.text
         if plan.causal and status == PARTIAL:
             insight = insight + " The survey can't show whether one causes the other."
         return Answer(question, status, plan, insight=insight, insight_source=ins.source,
                       insight_issues=ins.issues, charts=chart_list[: int(answer_settings()["max_charts"])],
                       tables=[r.to_dict() for r in results], quotes=quotes, why=why,
-                      follow_ups=fups[:3], data_note=note, caveats=caveats, facts=f.lines)
+                      follow_ups=fups[:3], data_note=" • ".join(lines), note_lines=lines,
+                      notice=notice, caveats=caveats, facts=f.lines,
+                      explore=self._explore(plan, top),
+                      label_version=self.df.attrs.get("label_version", ""))
 
     def _compute(self, plan: RT.Plan) -> Q.Result:
         kw = dict(filters=plan.filters or None, years=plan.years or None, df=self.df)
+        if plan.intent == RT.CONCERNS:
+            kw["years"] = plan.years or [self.latest_complete_year()]
+            return Q.negative_mentions(self.conn, exclude=app_settings().get("concerns_exclude", []),
+                                       **kw)
         if plan.intent == RT.RANKING:
             return Q.theme_share(self.conn, **kw)
         if plan.intent == RT.THEME:
@@ -438,21 +584,37 @@ class Assistant:
             return Q.category_sentiment(self.conn, themes=plan.themes, **kw)
         raise ValueError(plan.intent)
 
+    def _data_has(self) -> str:
+        covers = " ".join(str(app_settings().get("covers", "")).split())
+        return (f"The survey I work with holds {covers[:1].lower() + covers[1:]} The answers run "
+                f"from {guard._years_text(self.years)} and can be compared by college, "
+                "undergraduate or graduate, program, gender and race/ethnicity (the last "
+                "two in some years only).").strip()
+
     def _cannot(self, plan: RT.Plan, reason: str | None = None, kind: str = CANNOT) -> Answer:
+        """
+        One friendly message: a short lead, the reason, what the data has,
+        then the closest answerable questions (clickable) and who could help.
+        The question itself isn't repeated (it's on screen), and the reason
+        is left out where the lead already says it.
+        """
         if plan.cannot_kind == "missing_field" and not reason:
             reason = guard.check(self.conn, plan.missing_field).reason
         reason = reason or plan.reason
         if plan.cannot_kind == "missing_field":
-            head = (f"Good question. This dataset doesn't include "
-                    f"{plan.missing_field.replace('_', ' ')}, so I can't compare responses on it.")
+            head = (f"Good question, but I can't compare responses by "
+                    f"{plan.missing_field.replace('_', ' ')}.")
         elif plan.cannot_kind == "privacy":
-            head = "I can't look up or identify individual respondents."
+            head, reason = reason or "I can't look up or identify individual respondents.", ""
         elif plan.cannot_kind == "out_of_scope":
             head = (f"Thanks for asking. {plan.topic.replace('_', ' ').capitalize()} information "
                     "isn't part of this dataset, so I'm not able to answer that one.")
+            reason = ""                                  # the lead and "what I can help with" say it
         elif kind == LIMITED:
             head = "There's too little in the data to answer this."
         else:
             head = "I can't answer that from this survey."
+        who = "" if plan.cannot_kind == "privacy" else str(app_settings().get("who_to_ask", ""))
         return Answer(plan.question, kind, plan, insight=head, why=reason,
+                      data_has=self._data_has(), who_to_ask=who,
                       instead=[q for q in self._instead(plan) if self.can_answer(q)])

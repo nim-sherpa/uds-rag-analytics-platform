@@ -28,6 +28,7 @@ SENTIMENT = "sentiment"        # positive / neutral / negative
 CATEGORY_SENTIMENT = "category_sentiment"
 LENGTH = "length"              # short vs detailed answers
 QUOTES = "quotes"              # examples only
+CONCERNS = "concerns"          # areas most often criticised (negative mentions)
 OVERVIEW = "overview"          # how many responses etc.
 CANNOT = "cannot"              # privacy / out of scope / missing field
 CLARIFY = "clarify"            # too vague to pick an analysis
@@ -232,8 +233,19 @@ def route(question: str, *, all_years: list[int], previous: Plan | None = None) 
                     options=["By year", "By college", "Undergraduate vs graduate",
                              "By gender", "By program group"])
 
+    # Top concerns / areas needing improvement: categories ranked by how
+    # often answers criticise them (not a trend, not one named category).
+    concerns_q = (_has(q, ["concerns", "concern", "complaints", "criticisms", "pain points",
+                           "weaknesses", "improvement", "improve", "improving"])
+                  and _has(q, ["top", "biggest", "main", "most", "which", "what are", "three",
+                               "3", "areas", "common", "leading", "key"])
+                  and plan.by != "survey_year"
+                  and set(themes) <= {"disadvantage_mentioned"})
+
     # 6. Intent.
-    if overview_q and not themes:
+    if concerns_q:
+        plan.intent, plan.themes, plan.by = CONCERNS, [], None
+    elif overview_q and not themes:
         plan.intent = OVERVIEW
     elif length_q:
         plan.intent = LENGTH
@@ -274,8 +286,11 @@ def route(question: str, *, all_years: list[int], previous: Plan | None = None) 
     # 7. Follow-up: keep the previous filters and years unless the new
     # question sets its own (Ask Husky rule).
     if previous is not None and previous.intent not in (CANNOT, CLARIFY):
-        if not plan.filters and previous.filters:
-            plan.filters = dict(previous.filters)
+        # (a filter on the field being compared is dropped: comparing
+        # undergraduates with graduates can't keep "undergraduates only")
+        kept = {k: v for k, v in (previous.filters or {}).items() if k != plan.by}
+        if not plan.filters and kept:
+            plan.filters = kept
             plan.inherited.append("filters")
         if not plan.years and previous.years:
             plan.years = list(previous.years)

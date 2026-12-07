@@ -176,6 +176,26 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
 
 ## 7. Open decisions and dependencies
 
+### Decided 2026-12-07 (Phase 7, Ask Husky)
+- **Interface:** Streamlit + Plotly, local only (`src/uds/app/`, port 8502).
+  The chat is the product; the dashboard opens only from Explore.
+- **Latest complete year** = newest year not in `config/app.yaml`
+  `partial_years` (2026 today). At a glance uses it, so it updates on its own;
+  any answer that includes a partial year says so.
+- **Top concerns** = categories most often mentioned negatively, as a share of
+  all answers in that year, excluding the summary categories.
+- **Accuracy line** comes from the evaluation results for the active labels,
+  never hardcoded.
+- **Data note:** the spec's list, one short line each, only when it applies.
+- **Can't answer:** one natural message (reason, what the data has, closest
+  questions, then "The UDS survey team at the Office of the Provost may be
+  able to help…"); no "You asked / Why not / Who to ask" labels (2026-12-07).
+- **Scroll:** a new answer opens at its question and key insight, not the end.
+- **Exports:** PDF (reportlab) and PowerPoint (python-pptx) with the same
+  Plotly figures (kaleido 0.2.1, which works with Plotly 5).
+- **Branding:** the approved logo and mascot go in `assets/branding/`; a
+  neutral placeholder is shown until then.
+
 ### Decided 2026-12-06
 - **Program roll-up approved by UDS** (v1.0).
 - **Gemini runs on a paid (billing-enabled) tier.**

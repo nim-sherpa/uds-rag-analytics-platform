@@ -128,6 +128,7 @@ python scripts/run_analytics_report.py        # core results with caveats (local
 python scripts/run_theme_discovery.py         # local embeddings + theme discovery review sheet
 python scripts/run_rag_eval.py                # quote retrieval: semantic vs keyword vs hybrid (local review file)
 python scripts/ask.py "What share mention co-op?"   # ask the assistant (add --no-ai for a fully local answer)
+python scripts/run_app.py                            # Ask Husky in the browser: http://localhost:8502
 python scripts/run_assistant_eval.py          # 42-question assistant check (add --ai to test Gemini insights)
 python -m pytest tests/ -q
 ```
@@ -182,7 +183,9 @@ src/uds/
   analytics/           availability guard, counts, statistics (Phase 4)
   semantic/            local embeddings, similar answers, theme discovery (Phase 4)
   rag/                 keyword index, hybrid quote retrieval, evaluation (Phase 5)
-  assistant/           router, facts, charts, validated AI insight, answers (Phase 6)
+  assistant/           router, facts, charts, validated AI insight, answers (Phase 6);
+                       figures, At a glance, exports (Phase 7)
+  app/                 Ask Husky screens: chat, dashboard, data (Phase 7)
 app/
   labeling.py          Streamlit app for the human reference set
 scripts/

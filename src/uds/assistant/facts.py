@@ -117,6 +117,25 @@ def ranking(r: Result) -> Facts:
     return f
 
 
+def concerns(r: Result) -> Facts:
+    f = Facts(kind="ranking", allow_compare=True)
+    _table_numbers(f, r)
+    t = r.table.sort_values("pct", ascending=False)
+    for _, row in t.iterrows():
+        f.lines.append(f"{short(row['theme_code'])}: criticised in {_pct(row['pct'])} of answers "
+                       f"({_n(row['n'])} of {_n(row['base'])})")
+        f.order[row["theme"]] = float(row["pct"])
+        f.order[short(row["theme_code"])] = float(row["pct"])
+    top = t.head(3).to_dict("records")
+    yrs = guard._years_text(sorted(set(int(y) for y in r.years)))
+    names = [f"{x['theme']} ({_pct(x['pct'])})" for x in top]
+    lead = (", ".join(names[:-1]) + f" and {names[-1]}") if len(names) > 1 else names[0]
+    f.template = (f"Among {yrs} graduates, the areas most often criticised are {lead} of "
+                  f"{_n(r.base_n)} answers.")
+    f.chart_title = f"{top[0]['theme']} is the most common concern ({_pct(top[0]['pct'])})"
+    return f
+
+
 def single_theme(r: Result) -> Facts:
     f = Facts(kind="single", allow_compare=True)
     _table_numbers(f, r)
@@ -162,9 +181,10 @@ def groups(r: Result, value_col: str, value: str, label: str) -> Facts:
     elif len(t) >= 2:
         f.allow_stable = True
         f.lines.append("The difference between groups is not statistically significant.")
-        f.template = (f"{label} ranges from {_pct(lo['pct'])} to {_pct(hi['pct'])} across "
-                      f"{name.lower()} groups, with no statistically significant difference.")
-        f.chart_title = f"{label}: no clear difference by {name.lower()}"
+        f.template = (f"{label} is about the same across {name.lower()} groups "
+                      f"({_pct(lo['pct'])} to {_pct(hi['pct'])}); the gap is not statistically "
+                      f"significant.")
+        f.chart_title = f"{label}: about the same by {name.lower()}"
     else:
         f.template = (f"{label}: {_pct(hi['pct'])} among {_group_label(hi[by])} (the only group "
                       "large enough to report).")
@@ -201,9 +221,17 @@ def trend(r: Result, label: str) -> Facts:
         anydiff = _sig(r.tests, "chi-square")
         f.lines.append("There is no statistically significant steady trend"
                        + (" (years do differ, but without a steady direction)." if anydiff else "."))
-        f.template = (f"{label} ranged from {_pct(lo)} to {_pct(hi)} between {y0} and {y1}, "
-                      f"with no statistically significant steady trend.")
-        f.chart_title = f"{label}: no steady trend, {y0}–{y1}"
+        if anydiff:
+            # lo / hi are the lowest and highest YEARLY values, not the first and last
+            f.template = (f"{label} varied from year to year between {y0} and {y1} (yearly "
+                          f"values between {_pct(lo)} and {_pct(hi)}), with no statistically "
+                          f"significant steady direction.")
+            f.chart_title = f"{label}: no steady direction, {y0}–{y1}"
+        else:
+            f.template = (f"{label} stayed about the same from {y0} to {y1} (yearly values "
+                          f"between {_pct(lo)} and {_pct(hi)}); there is no statistically "
+                          f"significant trend.")
+            f.chart_title = f"{label}: about the same, {y0}–{y1}"
     return f
 
 
@@ -226,9 +254,9 @@ def two_years(f: Facts, r: Result, label: str, first, last) -> Facts:
     else:
         f.allow_stable = True
         f.lines.append(f"The change from {y0} to {y1} is not statistically significant.")
-        f.template = (f"{label} was {_pct(first['pct'])} in {y0} and {_pct(last['pct'])} in {y1}; "
-                      f"the difference is not statistically significant.")
-        f.chart_title = f"{label}: no clear change, {y0} vs {y1}"
+        f.template = (f"{label} was about the same in {y0} ({_pct(first['pct'])}) and {y1} "
+                      f"({_pct(last['pct'])}); the difference is not statistically significant.")
+        f.chart_title = f"{label}: about the same in {y0} and {y1}"
     return f
 
 
@@ -322,6 +350,12 @@ def _measure(plan: RT.Plan, f: Facts) -> Facts:
         phrase = "the share of detailed answers"
         f.measure = "how long the answers are (very short, moderate, detailed)"
         f.must_mention = ["detailed", "short", "length"]
+    elif plan.intent == RT.CONCERNS:
+        phrase = "the share of answers criticising each area"
+        f.measure = ("how many answers criticise each area (a negative mention), as a share of "
+                     "all answers; an answer can criticise several")
+        f.must_mention = ["concern", "concerns", "criticised", "criticized", "criticise",
+                          "criticize", "criticism", "criticisms", "negative"]
     elif plan.intent == RT.RANKING:
         phrase = "the share of answers mentioning each advantage"
         f.measure = "how many answers mention each category (an answer can mention several)"
@@ -341,6 +375,8 @@ def for_result(plan: RT.Plan, r: Result, theme_label: str | None = None) -> Fact
 
 
 def _for_result(plan: RT.Plan, r: Result, theme_label: str | None = None) -> Facts:
+    if plan.intent == RT.CONCERNS:
+        return concerns(r)
     if plan.intent == RT.RANKING:
         return ranking(r)
     if plan.intent == RT.TREND:

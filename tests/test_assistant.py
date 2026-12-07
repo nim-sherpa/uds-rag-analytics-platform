@@ -10,6 +10,7 @@ import copy
 import hashlib
 import json
 import re
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -20,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from uds import config, db  # noqa: E402
 from uds.analytics import frame as fr  # noqa: E402
+from uds.assistant import accuracy as ACC  # noqa: E402
 from uds.assistant import answer as A  # noqa: E402
 from uds.assistant import router as RT  # noqa: E402
 from uds.assistant import validate as VAL  # noqa: E402
@@ -99,6 +101,16 @@ def conn(tmp_path, monkeypatch):
                       (rid, code, "explicit", 0.9, "co-op" if coop else "too expensive", "t", V))
     c.commit()
     fr.theme_labels.cache_clear()
+    # Evaluation results for the active labels: the accuracy line reads these.
+    rv = tmp_path / "review.db"
+    monkeypatch.setenv("UDS_REVIEW_DB_PATH", str(rv))
+    with sqlite3.connect(rv) as r:
+        r.execute("CREATE TABLE eval_run (eval_id INTEGER PRIMARY KEY, created_at TEXT, "
+                  "set_name TEXT, model_version TEXT, method TEXT, n_gold INTEGER, scores TEXT)")
+        r.execute("INSERT INTO eval_run VALUES (1,'x','test',?, 'llm', 200, ?)", (V, json.dumps(
+            {"stance": {"accuracy": 0.84}, "sentiment": {"accuracy": 0.83},
+             "themes": {"weighted": {"f1": 0.66}}})))
+    ACC.scores.cache_clear()
     return c
 
 
@@ -262,7 +274,8 @@ class TestAnswers:
     def test_partial_coverage_is_answered_for_valid_years_only(self, bot):
         a = bot.ask("How do undergrads and grad students compare on co-op?")
         assert a.status == A.PARTIAL and "2016" in a.why
-        assert "left out" not in a.data_note and "2017-2018" in a.data_note   # said once, in Why
+        # Data note names the years left out and why, in one short line (no "see Why").
+        assert "Years left out: 2016 (no undergraduate vs graduate data for that year)." in a.note_lines and "2017-2018" in a.data_note
         assert a.charts[0]["type"] == "bar_grouped"
         assert set(a.tables[0]["years"]) == {2017, 2018}
 
@@ -329,7 +342,8 @@ class TestAnswers:
         md = bot.ask("Has criticism increased over time?").to_markdown(show_quotes=False)
         assert md.index("Data note:") < md.index("\n---\n") < md.index("You could also ask")
         md = bot.ask("Are there differences by citizenship status?").to_markdown()
-        assert md.index("**Why:**") < md.index("\n---\n") < md.index("what I can show you instead")
+        assert md.index("The survey I work with") < md.index("\n---\n") < md.index("what I can show you instead")
+        assert "**Why:**" not in md and "**What the data has:**" not in md
 
     def test_follow_ups_are_answerable_and_not_the_same_question(self, bot):
         a = bot.ask("Has criticism increased over time?")

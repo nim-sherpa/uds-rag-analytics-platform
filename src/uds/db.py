@@ -17,9 +17,11 @@ from . import config
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
 
-def connect(path: Path | None = None) -> sqlite3.Connection:
+def connect(path: Path | None = None, *, check_same_thread: bool = True) -> sqlite3.Connection:
+    """check_same_thread=False lets the web app share one connection across its
+    worker threads (local, read-mostly use)."""
     path = path or config.db_path()
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, check_same_thread=check_same_thread)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     sync_active_label(conn)

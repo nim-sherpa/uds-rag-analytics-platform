@@ -28,11 +28,26 @@ def _rows(t, cols):
             for _, r in t.iterrows()]
 
 
+def _highlight(t, col):
+    """The value the comparison is about (co-op, 'yes', 'positive'), drawn in red."""
+    vals = list(dict.fromkeys(t[col]))
+    for v in ("yes", "positive", "detailed (11+ words)"):
+        if v in vals:
+            return v
+    return vals[0] if vals else None
+
+
 def for_result(plan: RT.Plan, r: Result, f: Facts, all_years: list[int]) -> dict | None:
     if not r.ok or r.table.empty:
         return None
     base = {"title": f.chart_title or r.title, "n": int(r.base_n), "palette": PALETTE,
-            "unit": "% of answers", "label_version": r.label_version}
+            "unit": "% of answers", "label_version": r.label_version,
+            # what the values mean, so the chart theme can pick colours by meaning
+            "meaning": ("concern" if plan.intent == RT.CONCERNS else
+                        plan.metric if plan.metric in ("stance", "sentiment") else
+                        "sentiment" if plan.intent in (RT.SENTIMENT, RT.CATEGORY_SENTIMENT) else
+                        "stance" if plan.intent == RT.STANCE else
+                        "length" if plan.intent == RT.LENGTH else "theme")}
     t = r.table
     if f.kind == "ranking":
         t = t.sort_values("pct", ascending=False)
@@ -47,17 +62,22 @@ def for_result(plan: RT.Plan, r: Result, f: Facts, all_years: list[int]) -> dict
         shown = set(int(y) for y in t["survey_year"])
         wanted = plan.years or all_years
         gaps = [y for y in wanted if y not in shown and min(shown) <= y <= max(shown)]
+        sig = next((x for x in r.tests if x.get("test") == "Cochran-Armitage trend"), None)
         return base | {"type": "line_ci", "x": "survey_year", "y": "pct", "band": ["ci_low", "ci_high"],
-                       "gaps": gaps,
+                       "gaps": gaps, "significant": bool(sig and sig.get("significant")),
+                       "direction": sig.get("direction") if sig else None,
                        "data": _rows(t, ["survey_year", "pct", "ci_low", "ci_high", "n", "base"])}
     if f.kind == "two_years":
         return base | {"type": "dumbbell", "x": "pct", "y": "survey_year",
+                       "significant": bool(f.allow_significant),
                        "data": _rows(t, ["survey_year", "pct", "ci_low", "ci_high", "n", "base"])}
     if f.kind == "groups":
         by = r.by
         value_col = next((c for c in ("theme", "stance", "sentiment", "length") if c in t), None)
         return base | {"type": "bar_grouped", "x": "pct", "y": by, "series": value_col,
                        "group_label": guard.LABELS.get(by, by),
+                       "highlight": value_col and _highlight(t, value_col),
+                       "suppressed": [str(g) for g in r.suppressed],
                        "data": _rows(t, [by, value_col, "pct", "ci_low", "ci_high", "n", "base"])}
     if f.kind == "composition":
         part = next(c for c in ("stance", "sentiment", "length", "sentiment") if c in t)
