@@ -1,6 +1,7 @@
 # How the Assistant Responds When the Data Can't Fully Answer
 
-**Status:** design proposal. Revision 2: outside-resource links removed;
+**Status:** implemented in Phase 6 (`src/uds/assistant/`, see
+`docs/10_assistant_guide.md`). Revision 2: outside-resource links removed;
 tone set to professional and friendly.
 **Drafted:** 2026-11-23
 
@@ -82,6 +83,11 @@ Every answer that isn't ✅ uses the same five parts, always in this order:
 4. What I can do instead    ← 2–3 clickable questions the system verified it can answer
 5. Data note                ← n, years, which responses counted (small text)
 ```
+
+**Placement (decided 2026-12-06):** suggestions are not part of the answer
+body. Part 4, and the follow-up questions on answered questions, come
+**after** the data note, set apart below the complete answer, as follow-ups
+the user can click.
 
 No outside links, contacts or "where else to look" suggestions. The
 assistant stays within what this dataset can show.

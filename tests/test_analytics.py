@@ -112,6 +112,16 @@ class TestGuard:
         assert guard._years_text([2016, 2017, 2018, 2021]) == "2016-2018 and 2021"
 
 
+class TestResponseView:
+    def test_view_has_one_row_per_response_with_the_active_labels(self, conn):
+        db.sync_active_label(conn)
+        n, ids = conn.execute("SELECT COUNT(*), COUNT(DISTINCT response_id) "
+                              "FROM v_response_full").fetchone()
+        assert n == ids == 61                          # a second label version is stored
+        assert {r[0] for r in conn.execute(
+            "SELECT stance FROM v_response_full WHERE is_analyzable = 1")} == {"yes", "no"}
+
+
 class TestQueries:
     def test_only_one_label_version_is_counted(self, conn):
         r = queries.distribution(conn, "stance")

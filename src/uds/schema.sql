@@ -298,9 +298,21 @@ CREATE TABLE IF NOT EXISTS pipeline_run (
 );
 
 -- --------------------------------------------------------------------------
--- Convenience view: the analysis-ready join used by most queries.
+-- The ONE label version analyses use (config: analytics.label_version).
+-- Written by db.connect(); the view below joins only this version, so each
+-- response is exactly one row even though several label versions are stored.
 -- --------------------------------------------------------------------------
-CREATE VIEW IF NOT EXISTS v_response_full AS
+CREATE TABLE IF NOT EXISTS active_label (
+    id            INTEGER PRIMARY KEY CHECK (id = 1),
+    model_version TEXT NOT NULL
+);
+
+-- --------------------------------------------------------------------------
+-- Convenience view: the analysis-ready join used by most queries.
+-- One row per response; stance and sentiment from the active label version.
+-- --------------------------------------------------------------------------
+DROP VIEW IF EXISTS v_response_full;
+CREATE VIEW v_response_full AS
 SELECT
     r.response_id, r.respondent_id, r.survey_id, r.question_id,
     r.survey_year, r.raw_text, r.clean_text,
@@ -313,7 +325,9 @@ SELECT
 FROM response r
 JOIN respondent p       ON p.respondent_id = r.respondent_id
 LEFT JOIN response_stance    s  ON s.response_id  = r.response_id
-LEFT JOIN response_sentiment se ON se.response_id = r.response_id;
+                               AND s.model_version  = (SELECT model_version FROM active_label)
+LEFT JOIN response_sentiment se ON se.response_id = r.response_id
+                               AND se.model_version = (SELECT model_version FROM active_label);
 
 -- ---------------------------------------------------------------------------
 -- Phase 4: discovered themes (unsupervised). Kept SEPARATE from the approved

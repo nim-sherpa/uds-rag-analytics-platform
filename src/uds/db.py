@@ -17,16 +17,43 @@ from . import config
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
 
-def connect(path: Path | None = None) -> sqlite3.Connection:
+def connect(path: Path | None = None, *, check_same_thread: bool = True) -> sqlite3.Connection:
+    """check_same_thread=False lets the web app share one connection across its
+    worker threads (local, read-mostly use)."""
     path = path or config.db_path()
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, check_same_thread=check_same_thread)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    sync_active_label(conn)
     return conn
 
 
 def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    conn.commit()
+    sync_active_label(conn)
+
+
+def sync_active_label(conn: sqlite3.Connection) -> None:
+    """
+    Point v_response_full at the configured label version
+    (analytics.label_version), upgrading an older database whose view joined
+    every version (one row per response per version). No-op on an empty file.
+    """
+    has = lambda name: conn.execute(  # noqa: E731
+        "SELECT 1 FROM sqlite_master WHERE name = ?", (name,)).fetchone() is not None
+    if not has("response"):
+        return
+    view = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'v_response_full'").fetchone()
+    if not has("active_label") or not view or "active_label" not in view[0]:
+        init_schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
+        conn.executescript(init_schema_sql)
+    version = config.settings().get("analytics", {}).get("label_version")
+    if version:
+        cur = conn.execute("SELECT model_version FROM active_label WHERE id = 1").fetchone()
+        if not cur or cur[0] != version:
+            conn.execute("INSERT OR REPLACE INTO active_label (id, model_version) VALUES (1, ?)",
+                         (version,))
     conn.commit()
 
 

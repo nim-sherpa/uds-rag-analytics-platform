@@ -1,0 +1,53 @@
+# Phase 7: the Ask Husky interface (src/uds/app/). Local only.
+#   python scripts/run_app.py      -> http://localhost:8502
+
+name: "Ask Husky"
+port: 8502
+use_ai: true          # Gemini writes the key insight (validated); false = template only
+
+branding:
+  # Approved: Northeastern red / white / charcoal, logo and Husky mascot.
+  # Put the official files here (logo: transparent PNG or SVG, ~80 px tall;
+  # mascot: square PNG, at least 256 x 256, used as a round avatar).
+  # Until then the logo is left out and the mascot is a neutral placeholder.
+  logo: "assets/branding/logo.png"
+  mascot: "assets/branding/husky.png"
+  red: "#C8102E"
+  black: "#000000"
+  white: "#FFFFFF"
+  greys: ["#4D4D4D", "#7F7F7F", "#A6A6A6", "#D9D9D9"]
+
+# Suggested questions, shown as small pills above the question box before the
+# first question. The first one (top concerns) is always shown; 3 more are
+# rotated from the rest. "Which areas need the most improvement?" gives the
+# same answer as the first, so it works when typed but isn't listed. Each is
+# checked at start-up and dropped if the data can't answer it (no facilities
+# or services questions: the survey asked about advantages over peers).
+starters:
+  - "What are graduates' top three concerns?"
+  - "What are the most common advantages graduates mention?"
+  - "Has criticism increased over time?"
+  - "How do undergraduates and graduate students compare on co-op?"
+  - "How positive are comments about career readiness?"
+  - "What share of graduates say there is an advantage?"
+  - "What do graduates say about the alumni network?"
+
+# The current survey year. It isn't used as "the latest complete year" (top
+# concerns use the year before), and when its recorded answers are well
+# below earlier years (fewer than few_responses_ratio x the median of earlier
+# years, counted from the data) answers that include it add a caution.
+partial_years: [2026]
+few_responses_ratio: 0.6
+
+# Unanswerable questions end with a friendly pointer (five-part format).
+who_to_ask: "The UDS survey team at the Office of the Provost may be able to help with this, or point you to a source that can."
+
+# What this survey covers (welcome message, and "what the data has").
+covers: >-
+  Graduates' written answers to one question: whether Northeastern students
+  have advantages over their peers. Each answer is tagged with topics,
+  whether it sees an advantage, and how positive it is.
+
+# Top concerns leave out these summary categories (they say
+# THAT someone was critical, not WHAT about).
+concerns_exclude: [disadvantage_mentioned, no_advantage, uncertain_unknown]

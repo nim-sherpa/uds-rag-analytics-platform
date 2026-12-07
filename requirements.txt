@@ -15,3 +15,8 @@ sentence-transformers>=3.0
 bertopic>=0.16
 umap-learn>=0.5
 hdbscan>=0.8
+# Phase 7 Ask Husky interface: charts and PDF / PowerPoint exports
+plotly>=5.24,<6
+kaleido==0.2.1          # chart images for exports (0.2.x works with plotly 5, no browser needed)
+python-pptx>=1.0
+reportlab>=4.2,<4.5     # 4.5+ needs pillow 13, which streamlit 1.45 doesn't support
