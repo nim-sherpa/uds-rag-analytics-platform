@@ -55,6 +55,7 @@ class Retrieval:
     filters: dict = field(default_factory=dict)
     n_searched: int = 0              # answers in scope
     config: dict = field(default_factory=dict)
+    n_relevant: int = 0              # answers that passed the relevance floor (all, not just shown)
 
     @property
     def ok(self) -> bool:
@@ -218,6 +219,7 @@ def retrieve(conn: sqlite3.Connection, question: str, *, filters: dict | None = 
                          n_searched=len(resp), config=cfg, caveats=caveats, reason=(
                              "No answer is close enough to the question to quote. The survey "
                              "may not cover this topic, or too few people mentioned it."))
+    n_relevant = int(cands["n_same_text"].sum())
     out = _spread(cands, k, int(s["max_per_year"])) if spread else cands.head(k)
     out = _attach(conn, out.reset_index(drop=True), scope_df)
     out.insert(0, "rank", range(1, len(out) + 1))
@@ -228,7 +230,8 @@ def retrieve(conn: sqlite3.Connection, question: str, *, filters: dict | None = 
     caveats.append("Quotes illustrate what people said; they are not a count. Use the "
                    "analytics for how many people said it.")
     return Retrieval(question, OK, quotes=out, caveats=caveats, years=yrs,
-                     filters=filters or {}, n_searched=len(resp), config=cfg | {"dropped": dropped})
+                     filters=filters or {}, n_searched=len(resp), config=cfg | {"dropped": dropped},
+                     n_relevant=n_relevant)
 
 
 def quotes_for_theme(conn: sqlite3.Connection, theme: str, *, filters: dict | None = None,
@@ -297,5 +300,5 @@ def quotes_for_theme(conn: sqlite3.Connection, theme: str, *, filters: dict | No
     caveats.append(f"Chosen from {len(d):,} answers labelled '{labels[theme]}' "
                    f"({version}); quotes illustrate, they are not a count.")
     return Retrieval(title, OK, quotes=out, caveats=caveats, years=sc.years,
-                     filters=filters or {}, n_searched=len(d),
+                     filters=filters or {}, n_searched=len(d), n_relevant=len(d),
                      config={"mode": "category", "theme": theme, "sentiment": sentiment, "k": k})

@@ -1,0 +1,144 @@
+# Phase 6 assistant: how plain-English questions map to analyses.
+#
+# The ROUTER is code (src/uds/assistant/router.py) driven by this file, so
+# the analysis a question gets is deterministic and testable. An AI model
+# never decides what is computed or whether a question can be answered.
+#
+# Matching is on whole words, case-insensitive, after simple plural folding.
+
+# --- Categories: words that point at each approved category ----------------
+themes:
+  co_op_experiential: ["co-op", "coop", "co op", "co-ops", "experiential", "experiential learning", "internship", "internships"]
+  work_experience: ["work experience", "real-world experience", "real world experience", "professional experience", "hands-on", "hands on", "practical experience"]
+  career_job_placement: ["career", "careers", "career readiness", "job placement", "employability", "getting hired", "job offers", "job search", "employment", "jobs", "job"]
+  networking_connections: ["networking", "network", "connections", "industry connections", "contacts"]
+  alumni_network: ["alumni", "alumni network", "alums"]
+  brand_reputation: ["brand", "reputation", "prestige", "name recognition", "rankings", "prestigious"]
+  skills_technical: ["technical skills", "hard skills", "technical", "coding", "programming"]
+  skills_professional_soft: ["soft skills", "professional skills", "communication", "teamwork", "interpersonal", "leadership"]
+  global_international: ["global", "study abroad", "abroad", "international experience", "dialogue", "dialogues", "dialogue of civilizations"]
+  academics_curriculum: ["academics", "academic", "curriculum", "faculty", "professors", "courses", "teaching", "classes"]
+  maturity_independence: ["maturity", "mature", "confidence", "confident", "independence", "independent", "adaptability", "adaptable"]
+  no_advantage: ["no advantage", "no advantages", "not an advantage", "no benefit", "say there is no advantage", "said no"]
+  disadvantage_mentioned: ["disadvantage", "disadvantages", "criticism", "criticisms", "criticize", "complaint", "complaints", "drawback", "drawbacks", "negative", "concerns", "concern", "downside", "downsides"]
+  uncertain_unknown: ["unsure", "not sure", "don't know", "uncertain", "undecided"]
+
+# Words that mean "all categories" (ranking questions)
+all_themes: ["advantages", "advantage", "themes", "categories", "category", "topics", "reasons", "benefits", "most common", "top", "main"]
+
+# --- Group fields (canonical names from src/uds/analytics/guard.py) --------
+groups:
+  level_group: ["undergrad", "undergrads", "undergraduate", "undergraduates", "grad", "grads", "graduate students", "graduate", "law students", "level", "student level", "ug vs grad"]
+  college: ["college", "colleges", "school", "schools"]
+  program_group: ["program", "programs", "program group", "field", "field of study", "major area", "discipline", "disciplines"]
+  credential: ["degree level", "bachelor", "bachelors", "master", "masters", "doctorate", "phd", "credential"]
+  gender: ["gender", "male", "female", "men", "women", "man", "woman"]
+  race: ["race", "ethnicity", "racial", "race/ethnicity"]
+  campus: ["campus", "campuses", "location"]
+  age_at_graduation: ["age", "older", "younger"]
+  survey_year: ["year", "years", "over time", "trend", "trends", "change", "changed", "changes", "over the years", "each year", "by year"]
+
+# Values a question can filter on -> (field, value)
+values:
+  "undergraduate": [level_group, Undergraduate]
+  "undergraduates": [level_group, Undergraduate]
+  "undergrad": [level_group, Undergraduate]
+  "undergrads": [level_group, Undergraduate]
+  "graduate students": [level_group, Graduate]
+  "grad students": [level_group, Graduate]
+  "law students": [level_group, Law]
+  "law graduates": [level_group, Law]
+  "women": [gender, Female]
+  "female": [gender, Female]
+  "men": [gender, Male]
+  "male": [gender, Male]
+  "engineering": [college, College of Engineering]
+  "business": [college, "D'Amore-McKim School of Business"]
+  "d'amore-mckim": [college, "D'Amore-McKim School of Business"]
+  "science": [college, College of Science]
+  "bouve": [college, "Bouvé College of Health Sciences"]
+  "bouvé": [college, "Bouvé College of Health Sciences"]
+  "health sciences": [college, "Bouvé College of Health Sciences"]
+  "khoury": [college, Khoury College of Computer Sciences]
+  "computer science": [college, Khoury College of Computer Sciences]
+  "cps": [college, College of Professional Studies]
+  "professional studies": [college, College of Professional Studies]
+  "cssh": [college, College of Social Sciences and Humanities]
+  "social sciences": [college, College of Social Sciences and Humanities]
+  "camd": [college, "College of Arts, Media and Design"]
+  "arts, media and design": [college, "College of Arts, Media and Design"]
+  "school of law": [college, School of Law]
+  "toronto": [campus, Toronto]
+  "seattle": [campus, Seattle]
+  "boston campus": [campus, Boston]
+
+# --- Things this dataset does not have --------------------------------------
+# Field asked about -> the guard field to check (the guard gives the reason).
+missing_fields:
+  citizenship: ["citizenship", "citizen", "citizens", "international students", "domestic students", "visa status", "immigration status", "nationality"]
+
+# Topics outside the survey: answered with "can't answer from this data".
+out_of_scope:
+  salary: ["salary", "salaries", "pay", "income", "earnings", "starting salary", "wage", "wages"]
+  ranking: ["ranking", "us news", "u.s. news", "ranked"]
+  admissions: ["acceptance rate", "admission rate", "admissions", "sat score", "gpa"]
+  employment_rate: ["employment rate", "placement rate", "percent employed", "unemployment"]
+  prediction: ["predict", "prediction", "forecast", "next year will", "in 2030"]
+
+# Asking to identify a person -> refused.
+privacy_patterns:
+  - "student\\s*#?\\s*\\d{3,}"
+  - "respondent\\s*#?\\s*\\d{3,}"
+  - "\\b(who|which person|which student)\\b.*\\b(said|wrote|answered)\\b"
+  - "\\bname of\\b"
+  - "\\bemail(s)? of\\b"
+
+# Cause-and-effect wording: answered as "what people said", with a caveat.
+causal_words: ["cause", "causes", "caused", "make students", "makes students", "lead to", "leads to", "result in", "results in", "effect of", "impact of", "because of", "due to"]
+
+# Asking for quotes / examples
+quote_words: ["quote", "quotes", "examples", "example", "what do", "what did", "say about", "said about", "saying about", "comments", "comment", "verbatim", "verbatims", "voices", "why do", "why did", "why are"]
+
+# Asking for numbers
+number_words: ["%", "percent", "percentage", "share", "proportion", "how many", "how much", "how often", "rate", "number of", "count", "most common", "top", "rank", "ranking of"]
+
+# --- Answer settings ----------------------------------------------------------
+answer:
+  max_charts: 3
+  max_quotes: 5
+  # Shown in every data note where labels are used (from
+  # data/processed/reports/evaluation_test.md, 200 team-labelled answers).
+  accuracy_note: >-
+    Categories, stance and sentiment are AI labels (Gemini v3). On 200
+    answers the team labelled by hand they matched the team about 84% of the
+    time on stance and 83% on sentiment; categories are less exact
+    (weighted F1 0.66).
+  sentiment_note: >-
+    Sentiment judges whether the answer views Northeastern positively or
+    negatively, not its tone.
+
+# --- AI-written insight (Gemini) ----------------------------------------------
+insight:
+  enabled: true                 # false = template sentence always (no AI call)
+  provider: null                # null = classification.llm.provider
+  max_words: 60                 # the key insight, at most 2 sentences
+  max_follow_ups: 3
+  retries: 1                    # extra attempts if validation fails, then template
+  max_quotes_sent: 5            # quotes sent alongside the numbers
+
+# Short names used in sentences and follow-up questions
+short_names:
+  co_op_experiential: "co-op"
+  work_experience: "work experience"
+  career_job_placement: "career readiness"
+  networking_connections: "networking"
+  alumni_network: "the alumni network"
+  brand_reputation: "reputation"
+  skills_technical: "technical skills"
+  skills_professional_soft: "soft skills"
+  global_international: "global experience"
+  academics_curriculum: "academics"
+  maturity_independence: "maturity and confidence"
+  no_advantage: "no advantage"
+  disadvantage_mentioned: "criticism"
+  uncertain_unknown: "being unsure"

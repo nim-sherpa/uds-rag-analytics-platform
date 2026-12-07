@@ -1,0 +1,58 @@
+# Phase 6 assistant evaluation: the SOW questions plus tricky ones.
+# Each has the EXPECTED status (docs/05_limitation_response_design.md) and,
+# where it matters, the expected analysis (intent / categories / grouping).
+# Run: python scripts/run_assistant_eval.py   (add --ai to use Gemini for insights)
+#
+# Pass = status right for every question, every AI insight validated (or
+# replaced by the template), every follow-up answerable.
+
+questions:
+  # --- SOW: what people mention ------------------------------------------------
+  - {q: "What are the most common advantages graduates mention?", status: answered, intent: ranking}
+  - {q: "What are the top themes in the responses?", status: answered, intent: ranking}
+  - {q: "What percentage of responses fall into each category?", status: answered, intent: ranking}
+  - {q: "What % of responses mention co-op?", status: answered, intent: theme, themes: [co_op_experiential]}
+  - {q: "What share of graduates mention networking?", status: answered, intent: theme, themes: [networking_connections]}
+  - {q: "How often is career readiness or job placement mentioned?", status: answered, intent: theme, themes: [career_job_placement]}
+  - {q: "What percentage mention the brand or reputation?", status: answered, intent: theme, themes: [brand_reputation]}
+  - {q: "How many mention the alumni network?", status: answered, intent: theme, themes: [alumni_network]}
+  - {q: "What share mention global or study abroad experience?", status: answered, intent: theme, themes: [global_international]}
+  - {q: "What percentage mention technical skills?", status: answered, intent: theme, themes: [skills_technical]}
+  - {q: "What share of responses say there is no advantage?", status: answered, intent: theme, themes: [no_advantage]}
+  - {q: "What share say there is an advantage?", status: answered, intent: stance}
+  - {q: "Were any disadvantages mentioned?", status: answered, intent: theme, themes: [disadvantage_mentioned]}
+  - {q: "What is the sentiment breakdown?", status: answered, intent: sentiment}
+  - {q: "What share of answers are very short vs detailed?", status: answered, intent: length}
+  - {q: "How positive are comments about academics?", status: answered, intent: category_sentiment, themes: [academics_curriculum]}
+
+  # --- SOW: comparisons and trends ------------------------------------------------
+  - {q: "How do responses differ by college?", status: answered, intent: stance, by: college}
+  - {q: "How do colleges compare on co-op?", status: answered, intent: theme, by: college}
+  - {q: "How do undergrads and grad students compare on co-op?", status: partial, by: level_group}
+  - {q: "Does stance differ by gender?", status: partial, by: gender}
+  - {q: "How do program groups compare on networking?", status: partial, by: program_group}   # small groups hidden
+  - {q: "Has criticism increased over time?", status: answered, intent: trend}
+  - {q: "How has the share saying there is an advantage changed?", status: answered, intent: trend}
+  - {q: "Compare 2019 and 2024 on networking", status: answered, intent: trend}
+  - {q: "How do colleges differ in criticism since 2020?", status: answered, by: college}
+
+  # --- Quotes ------------------------------------------------------------------------
+  - {q: "What do graduates say about the alumni network?", status: answered, intent: quotes}
+  - {q: "Show me quotes about NUworks", status: answered, intent: quotes}
+  - {q: "How did COVID affect graduates?", status: answered, intent: quotes}
+  - {q: "What did people say about the Toronto campus?", status: answered, intent: quotes}
+  - {q: "why do graduate students see less advantage", status: partial, intent: quotes}
+
+  # --- Can't / partly / limited / clarify --------------------------------------------
+  - {q: "Are there differences in responses by citizenship status?", status: cannot}
+  - {q: "Do international students see more advantage?", status: cannot}
+  - {q: "What's Northeastern's average starting salary?", status: cannot}
+  - {q: "What is Northeastern's US News ranking?", status: cannot}
+  - {q: "What did student 12345 say?", status: cannot}
+  - {q: "Which student wrote about their manager?", status: cannot}
+  - {q: "How does co-op differ by campus in 2019?", status: cannot}
+  - {q: "What did graduates say in 2012?", status: cannot}
+  - {q: "What do students say about dining hall food?", status: cannot}
+  - {q: "Does co-op make students more employable?", status: partial}
+  - {q: "Do responses differ?", status: clarify}
+  - {q: "How do men and women compare on co-op in 2017?", status: cannot}

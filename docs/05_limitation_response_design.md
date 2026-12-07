@@ -1,6 +1,7 @@
 # How the Assistant Responds When the Data Can't Fully Answer
 
-**Status:** design proposal. Revision 2: outside-resource links removed;
+**Status:** implemented in Phase 6 (`src/uds/assistant/`, see
+`docs/10_assistant_guide.md`). Revision 2: outside-resource links removed;
 tone set to professional and friendly.
 **Drafted:** 2026-11-23
 

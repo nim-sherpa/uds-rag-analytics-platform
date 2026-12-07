@@ -210,6 +210,19 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
   the labels (`quotes_for_theme`): the Phase 6 router must use the labels for
   those. Details: `docs/09_rag_guide.md`.
 
+- **Phase 6: hybrid answer writer.** Code writes the numbers, charts,
+  data note and every limitation answer; Gemini writes only the 1–2
+  sentence key insight and follow-ups, from computed facts and up to 5
+  scrubbed, name-redacted quotes. Each insight is validated (every number,
+  change-word, comparison direction, named measure, no causal wording);
+  one retry, then the template sentence. Follow-ups must be answerable by
+  the router. The router is rules in `config/assistant.yaml`, not AI.
+  Details: `docs/10_assistant_guide.md`.
+- **`v_response_full` fixed to one label version.** It joined every stored
+  label version (1,515,951 rows for 23,286 responses). It now joins only
+  `analytics.label_version`, via the one-row `active_label` table that
+  `db.connect()` keeps in sync. `run_export.py` was already fixed.
+
 ### Decided 2026-12-05
 - **AI model: Gemini Flash-Lite** (`gemini-3.5-flash-lite`), replacing the
   local Ollama plan. Real responses go to it only after UDS's written

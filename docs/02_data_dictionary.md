@@ -303,7 +303,7 @@ The source workbook has 12 columns in a single sheet. This is where each one goe
 
 ### `v_response_full`
 
-The analysis-ready join used by most queries: response text, flags, respondent demographics, stance and sentiment in one row. Themes are **not** joined here, because doing so would multiply rows and silently break counts — join `response_theme` explicitly when you need it.
+The analysis-ready join used by most queries: response text, flags, respondent demographics, stance and sentiment in one row. **One row per response:** stance and sentiment come only from the active label version (`analytics.label_version`, stored in the one-row `active_label` table and kept in sync by `db.connect()`). Several label versions are stored side by side, so joining the label tables without a version filter multiplies rows. Themes are **not** joined here, because doing so would multiply rows and silently break counts — join `response_theme` explicitly when you need it.
 
 ## 5. Controlled vocabularies
 
