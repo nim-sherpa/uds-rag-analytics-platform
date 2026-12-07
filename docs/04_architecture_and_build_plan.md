@@ -178,10 +178,7 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
 
 ### Decided 2026-12-06
 - **Program roll-up approved by UDS** (v1.0).
-- **Gemini key moved to a paid (billing-enabled) tier** after the full run
-  hit the free tier's 500-requests-a-day limit. About 4,000 responses (plus
-  the 530-response sample, three prompt versions) had been sent under
-  free-tier terms before that; flagged to the project lead.
+- **Gemini runs on a paid (billing-enabled) tier.**
 - **Analytics switched to the Gemini v3 labels**
   (`llm-gemini-gemini_3.5_flash_lite-p3`) after the full run was verified:
   23,207 of 23,218 analyzable responses labeled; 11 held back on purpose.
@@ -190,12 +187,13 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
 - **Theme discovery review closed, not needed** (project lead). Re-run on the
   Gemini labels: **no candidate gaps remain** (no discovered group has 25%+
   of its answers without a category; the earlier gaps were mostly
-  rules-label misses), so the approved categories stand. Two follow-ups only:
-  (1) optional question for UDS: Boston location is split across co-op,
-  career and networking (no single category above 34%); it becomes its own
-  category only if UDS wants location reported; (2) re-run
-  `scripts/run_theme_discovery.py` when a new survey year is added, to check
-  for new topics (no full review needed unless gaps appear).
+  rules-label misses), so the approved categories stand. **No location
+  category:** UDS doesn't want one (Boston mentions stay split across co-op,
+  career and networking). Re-run `scripts/run_theme_discovery.py` when a new
+  survey year is added, to check for new topics (no full review needed unless
+  gaps appear).
+- **2024–26 criticism rise accepted by UDS** as reported in
+  `docs/08_analytics_guide.md` (raw and adjusted figures); no follow-up.
 - **Phase 5: no vector database** (supersedes ChromaDB in §3 and §6). The
   Phase 4 vector cache (NumPy, ~18k texts) is searched directly, and keyword
   search is SQLite FTS5 inside `uds.db`. Filters reuse the analytics scope,

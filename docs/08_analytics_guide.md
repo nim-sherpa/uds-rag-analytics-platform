@@ -148,11 +148,8 @@ Share of answers labelled "criticism / disadvantage mentioned" (Gemini v3):
   doubles, criticism is up within every length band of 11+ words and within both
   undergraduates and graduates, and the rules labels show the same rise in
   "no" answers, so it isn't a Gemini labelling artifact.
-- **Ask UDS what changed in 2024.** The question wording in the data is the
-  same every year, but the sudden jump in answer length suggests the survey
-  itself changed (required field, placement, platform, invitation wording).
-  Until that's known, report the rise with both the raw and adjusted figures
-  and this caveat.
+- **How to report it:** give both the raw and adjusted figures. Reviewed
+  with UDS 2026-12-06; no further follow-up.
 - 2016–18 aren't comparable: no level field in 2016–17, and 2018 is almost
   all graduate students.
 
