@@ -84,6 +84,11 @@ Every answer that isn't ✅ uses the same five parts, always in this order:
 5. Data note                ← n, years, which responses counted (small text)
 ```
 
+**Placement (decided 2026-12-06):** suggestions are not part of the answer
+body. Part 4, and the follow-up questions on answered questions, come
+**after** the data note, set apart below the complete answer, as follow-ups
+the user can click.
+
 No outside links, contacts or "where else to look" suggestions. The
 assistant stays within what this dataset can show.
 

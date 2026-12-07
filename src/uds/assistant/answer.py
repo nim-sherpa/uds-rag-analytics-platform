@@ -102,12 +102,18 @@ class Answer:
             for _, q in self.quotes.iterrows():
                 same = f" (×{int(q['n_same_text'])})" if q.get("n_same_text", 1) > 1 else ""
                 out.append(f"> {q['text']} — *{int(q['survey_year'])}, R{int(q['response_id'])}*{same}")
-        if self.instead:
-            out.append("**Here's what I can show you instead:**\n" + "\n".join(f"→ {x}" for x in self.instead))
-        if self.follow_ups:
-            out.append("**You could also ask:**\n" + "\n".join(f"→ {x}" for x in self.follow_ups))
         if self.data_note:
             out.append(f"*Data note: {self.data_note}*")
+        # Suggestions sit BELOW the finished answer, set apart, as follow-ups.
+        suggest = []
+        if self.instead:
+            suggest.append("**Here's what I can show you instead:**\n"
+                           + "\n".join(f"→ {x}" for x in self.instead))
+        if self.follow_ups:
+            suggest.append("**You could also ask:**\n" + "\n".join(f"→ {x}" for x in self.follow_ups))
+        if suggest:
+            out.append("---")
+            out += suggest
         return "\n\n".join(out)
 
 
@@ -242,7 +248,11 @@ class Assistant:
             out = [f"How do colleges compare on {name}?",
                    f"How do undergraduates and graduate students compare on {name}?",
                    f"What do graduates say about {name}?"]
-        elif plan.intent in (RT.STANCE, RT.TREND, RT.SENTIMENT):
+        elif plan.intent == RT.SENTIMENT or plan.metric == "sentiment":
+            out = ["How do colleges compare on the share of positive answers?",
+                   "How do undergraduates and graduate students compare on positive answers?",
+                   "How has the share of positive answers changed over time?"]
+        elif plan.intent in (RT.STANCE, RT.TREND):
             out = ["How do undergraduates and graduate students compare on seeing an advantage?",
                    "Has the share saying there is an advantage changed over time?",
                    "Why do some graduates see no advantage?"]

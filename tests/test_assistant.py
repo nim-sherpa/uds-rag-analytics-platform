@@ -309,6 +309,13 @@ class TestAnswers:
         a = b.ask("What do graduates say about co-op?")
         assert a.quotes.empty and "fewer than 500" in a.data_note
 
+    def test_suggestions_come_after_the_complete_answer(self, bot):
+        for q in ("Has criticism increased over time?", "Are there differences by citizenship status?"):
+            md = bot.ask(q).to_markdown(show_quotes=False)
+            note, sep = md.index("Data note:"), md.index("\n---\n")
+            ask = md.find("You could also ask"), md.find("what I can show you instead")
+            assert note < sep < max(ask)
+
     def test_follow_ups_are_answerable_and_not_the_same_question(self, bot):
         a = bot.ask("Has criticism increased over time?")
         assert a.follow_ups and all(bot.can_answer(q) for q in a.follow_ups)
