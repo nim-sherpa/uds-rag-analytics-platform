@@ -196,36 +196,51 @@ class Assistant:
                 n_scope = max(n_scope, r.n_searched)
                 n_rel += r.n_relevant
         if not parts:
-            return pd.DataFrame(), 0, 0
+            return pd.DataFrame(), 0, 0, []
         q = pd.concat(parts).sort_values("_o", kind="stable").drop(columns="_o")
         q = q.drop_duplicates("response_id").head(k)
         sc = Q.scope(self.conn, filters=plan.filters, years=plan.years or None, df=self.df)
-        scope_n = len(sc.df) if not isinstance(sc, Q.Result) else 0
-        return q, scope_n, n_rel
+        ok = not isinstance(sc, Q.Result)
+        return q, (len(sc.df) if ok else 0), n_rel, (sc.years if ok else [])
 
-    def _data_note(self, plan: RT.Plan, base_n: int | None, years: list[int],
-                   notes: list[str], used_labels: bool, quotes_shown: bool) -> str:
-        parts = []
+    def _data_note(self, plan: RT.Plan, base_n: int | None, years: list[int], *,
+                   hidden: str | None, quote_notes: list[str], quotes_shown: bool,
+                   used_labels: bool) -> str:
+        """
+        Only what helps read THIS answer: what it is based on, groups that
+        were hidden (if any), one line on how reliable the measure used is,
+        and the trend / quotes reminders where they apply. Years left out
+        are explained in "Why", so they aren't repeated here.
+        """
+        s = answer_settings()
         scope = ""
         if plan.filters:
             scope = " from " + ", ".join(
-                f"{guard.LABELS.get(guard.canonical(k), k)}: "
-                f"{', '.join(v) if isinstance(v, list) else v}" for k, v in plan.filters.items())
+                ", ".join(map(FX._group_label, v)) if isinstance(v, list) else FX._group_label(v)
+                for v in plan.filters.values())
+        yrs = guard._years_text(years or self.years)
         if base_n:
-            parts.append(f"Based on {base_n:,} answers{scope}, {guard._years_text(years or self.years)}.")
-        elif quotes_shown:
-            parts.append(f"Quotes chosen from answers{scope}, {guard._years_text(years or self.years)}.")
-        else:
-            parts.append(f"Covers answers{scope}, {guard._years_text(years or self.years)}.")
-        parts += notes
-        parts.append(f"Groups with fewer than {self.min_n} answers are not shown.")
-        s = answer_settings()
+            parts = [f"Based on {base_n:,} answers{scope}, {yrs}."]
+        else:                                   # quotes only
+            who = scope[len(" from "):] if scope else "answers"
+            return " ".join([f"Quotes from {who}, {yrs}. They are examples, not counts."]
+                            + quote_notes)
+        if hidden:
+            parts.append(hidden)
+        parts += quote_notes
         if used_labels:
-            parts.append(" ".join(s["accuracy_note"].split()))
-        if plan.intent in (RT.SENTIMENT, RT.CATEGORY_SENTIMENT) or plan.metric == "sentiment":
-            parts.append(" ".join(s["sentiment_note"].split()))
+            rel = s["reliability"]
+            if plan.intent in (RT.SENTIMENT, RT.CATEGORY_SENTIMENT) or plan.metric == "sentiment":
+                parts.append(rel["sentiment"])
+            elif plan.intent == RT.STANCE or plan.metric == "stance":
+                parts.append(rel["stance"])
+            elif plan.intent in (RT.RANKING, RT.THEME, RT.TREND):
+                single = plan.intent == RT.THEME and not plan.by and len(plan.themes) == 1
+                parts.append(rel["theme"] if single else rel["theme_compare"])
+        if plan.intent == RT.TREND:
+            parts.append(s["trend_note"])
         if quotes_shown:
-            parts.append("Quotes are examples, not counts; personal details are removed.")
+            parts.append(s["quotes_note"])
         return " ".join(parts)
 
     def _defaults(self, plan: RT.Plan, top_theme: str | None = None) -> list[str]:
@@ -289,8 +304,7 @@ class Assistant:
 
         if plan.intent == RT.CLARIFY:
             return Answer(question, CLARIFY, plan, insight="Sure. Which comparison would be most useful?",
-                          options=plan.options,
-                          data_note=f"Covers {guard._years_text(self.years)}.")
+                          options=plan.options)
         if plan.intent == RT.CANNOT:
             return self._cannot(plan)
         reason, partial_notes, excluded = self._field_checks(plan)
@@ -301,7 +315,7 @@ class Assistant:
         results: list[Q.Result] = []
         f: FX.Facts | None = None
         filt, yrs = plan.filters or None, plan.years or None
-        used_labels, limited, topic_label = True, False, None
+        used_labels, limited, topic_label, hidden, q_years = True, False, None, None, []
 
         if plan.intent == RT.OVERVIEW:
             ov = Q.overview(self.conn, filters=filt, years=yrs, df=self.df)
@@ -317,7 +331,7 @@ class Assistant:
         elif plan.intent == RT.QUOTES:
             k = int(answer_settings()["max_quotes"])
             if plan.themes:
-                quotes, n_scope_q, n_rel = self._theme_quotes(plan.themes, plan, k, plan.question)
+                quotes, n_scope_q, n_rel, q_years = self._theme_quotes(plan.themes, plan, k, plan.question)
                 topic_label = " and ".join(FX.short(t) for t in plan.themes)
                 if quotes.empty:
                     return self._cannot(plan, "No labelled answers in this scope talk about "
@@ -332,7 +346,7 @@ class Assistant:
                     return self._cannot(plan, "No answers in the survey discuss this closely "
                                               "enough to quote. The survey asked about advantages "
                                               "over peers, so this topic may simply not come up.")
-                quotes, n_scope_q, n_rel = r.quotes, r.n_searched, r.n_relevant
+                quotes, n_scope_q, n_rel, q_years = r.quotes, r.n_searched, r.n_relevant, r.years
                 topic_label = "this topic"
                 used_labels = False
                 limited = n_rel < EVIDENCE_MIN
@@ -346,10 +360,12 @@ class Assistant:
             theme_label = self.labels.get(plan.themes[0]) if plan.themes else None
             f = FX.for_result(plan, r, theme_label)
             used_labels = plan.intent != RT.LENGTH
-            if any("Not shown because fewer than" in c for c in r.caveats):
-                partial_notes.append(next(c for c in r.caveats if "Not shown because fewer than" in c))
+            small = next((c for c in r.caveats if c.startswith("Not shown because fewer than")), None)
+            if small:
+                names = re.sub(r"\s*\(n=\d+\)", "", small.split(":", 1)[1]).strip().rstrip(".")
+                hidden = f"Not shown (fewer than {self.min_n} answers): {names}."
             if plan.want_quotes and plan.themes:
-                quotes, n_scope_q, _ = self._theme_quotes(plan.themes[:1], plan, 3, plan.question)
+                quotes, n_scope_q, _, _ = self._theme_quotes(plan.themes[:1], plan, 3, plan.question)
 
         quotes, qnotes = self._clean_quotes(quotes, n_scope_q if not quotes.empty else 10 ** 9)
         if f is None:
@@ -391,9 +407,9 @@ class Assistant:
             if c:
                 chart_list.append(c)
         base_n = results[0].base_n if results else None
-        yrs_used = results[0].years if results else (plan.years or self.years)
-        note = self._data_note(plan, base_n, yrs_used, qnotes + partial_notes, used_labels,
-                               not quotes.empty)
+        yrs_used = results[0].years if results else (q_years or plan.years or self.years)
+        note = self._data_note(plan, base_n, yrs_used, hidden=hidden, quote_notes=qnotes,
+                               quotes_shown=not quotes.empty, used_labels=used_labels)
         insight = ins.text
         if plan.causal and status == PARTIAL:
             insight = insight + " The survey can't show whether one causes the other."
@@ -439,6 +455,4 @@ class Assistant:
         else:
             head = "I can't answer that from this survey."
         return Answer(plan.question, kind, plan, insight=head, why=reason,
-                      instead=[q for q in self._instead(plan) if self.can_answer(q)],
-                      data_note=f"Checked against all {int(self.df.shape[0]):,} responses, "
-                                f"{guard._years_text(self.years)}.")
+                      instead=[q for q in self._instead(plan) if self.can_answer(q)])

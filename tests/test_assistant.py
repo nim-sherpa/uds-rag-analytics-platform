@@ -261,7 +261,8 @@ class TestAnswers:
 
     def test_partial_coverage_is_answered_for_valid_years_only(self, bot):
         a = bot.ask("How do undergrads and grad students compare on co-op?")
-        assert a.status == A.PARTIAL and "2016" in a.why and "2016" in a.data_note
+        assert a.status == A.PARTIAL and "2016" in a.why
+        assert "left out" not in a.data_note and "2017-2018" in a.data_note   # said once, in Why
         assert a.charts[0]["type"] == "bar_grouped"
         assert set(a.tables[0]["years"]) == {2017, 2018}
 
@@ -291,9 +292,24 @@ class TestAnswers:
         a = bot.ask("Do responses differ?")
         assert a.status == A.CLARIFY and len(a.options) >= 3
 
-    def test_data_note_says_what_was_counted(self, bot):
+    def test_data_note_says_what_was_counted_and_only_what_matters(self, bot):
         a = bot.ask("What share say there is an advantage?")
-        assert "60 answers" in a.data_note and "AI labels" in a.data_note
+        assert a.data_note.startswith("Based on 60 answers")
+        assert "84%" in a.data_note                      # reliability of THIS measure only
+        for noise in ("Gemini", "F1", "83%", "Groups with fewer", "graduating class"):
+            assert noise not in a.data_note
+
+    def test_data_note_extras_appear_only_when_they_apply(self, bot):
+        trend = bot.ask("How has co-op changed over time?").data_note
+        assert "graduating class" in trend and "gaps of a few points" in trend
+        single = bot.ask("What % of responses mention co-op?").data_note
+        assert "gaps of a few points" not in single and "examples, not counts" in single
+        quotes = bot.ask("Show me quotes about tuition").data_note
+        assert quotes.startswith("Quotes from") and "AI" not in quotes
+
+    def test_refusals_and_clarifications_have_no_data_note(self, bot):
+        for q in ("Are there differences by citizenship status?", "Do responses differ?"):
+            assert bot.ask(q).data_note == ""
 
     def test_flagged_answers_are_never_quoted(self, bot, conn):
         conn.execute("INSERT INTO pii_flag SELECT response_id, 'email', 1 FROM response "
@@ -310,11 +326,10 @@ class TestAnswers:
         assert a.quotes.empty and "fewer than 500" in a.data_note
 
     def test_suggestions_come_after_the_complete_answer(self, bot):
-        for q in ("Has criticism increased over time?", "Are there differences by citizenship status?"):
-            md = bot.ask(q).to_markdown(show_quotes=False)
-            note, sep = md.index("Data note:"), md.index("\n---\n")
-            ask = md.find("You could also ask"), md.find("what I can show you instead")
-            assert note < sep < max(ask)
+        md = bot.ask("Has criticism increased over time?").to_markdown(show_quotes=False)
+        assert md.index("Data note:") < md.index("\n---\n") < md.index("You could also ask")
+        md = bot.ask("Are there differences by citizenship status?").to_markdown()
+        assert md.index("**Why:**") < md.index("\n---\n") < md.index("what I can show you instead")
 
     def test_follow_ups_are_answerable_and_not_the_same_question(self, bot):
         a = bot.ask("Has criticism increased over time?")

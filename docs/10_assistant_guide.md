@@ -49,7 +49,7 @@ Facts (code): the numbers, what they measure, which change-words are allowed,
 | Status (answered / partial / limited / cannot / clarify) | Code |
 | Numbers, tables, charts, chart titles | Code |
 | Quotes (chosen and inserted by ID) | Code |
-| Data note (base, filters, years left out, AI-accuracy line) | Code |
+| Data note (only what helps read this answer; see §4b) | Code |
 | Every limitation answer: why, and what I can show instead | Code |
 | **Key insight (1–2 sentences)** | **Gemini**, validated; template if it fails |
 | **Follow-up questions** | **Gemini**, validated and checked answerable; code fills the rest |
@@ -62,7 +62,7 @@ or which quotes are shown.
 | Status | When | Example |
 |---|---|---|
 | ✅ answered | data fully supports it | "What % mention co-op?" |
-| ⚠️ partial | some years or groups dropped, or a cause-and-effect question answered as "what people said" | "Undergrads vs grads on co-op" (no level in 2016–17) |
+| ⚠️ partial | some years dropped (field not recorded), or a cause-and-effect question answered as "what people said" | "Undergrads vs grads on co-op" (no level in 2016–17) |
 | 🔍 limited | in scope but fewer than 10 answers: quotes only, no % | a rarely mentioned topic |
 | ⛔ cannot | field missing, outside the survey, identifying a person, no evidence | citizenship, salary, "student 12345", dining |
 | ❓ clarify | too vague | "Do responses differ?" → choose a comparison |
@@ -138,6 +138,23 @@ Charts are specifications (type, finding as title, n, rows); Phase 7 draws
 them in the NU palette.
 
 ---
+
+## 4b. Data note: only what helps (decided 2026-12-06)
+
+The data note is short and specific to the answer. It never repeats what
+the answer already says, and leaves out general boilerplate.
+
+| Line | When it appears |
+|---|---|
+| "Based on N answers from [group], [years]." | Always, for answers with figures. Quote answers say "Quotes from [group], [years]. They are examples, not counts." |
+| "Not shown (fewer than 30 answers): [groups]." | Only if a group was actually hidden. A hidden group doesn't make the answer partial |
+| One reliability line for the measure used | Advantage yes/no: 84% agreement with the team. Positive/negative: 83%, and what it means. Topics: "less exact", plus "treat gaps of a few points with caution" only when comparing |
+| "Each year is a different graduating class." | Trends only |
+| "Quotes are examples, not counts." | Figures shown with supporting quotes |
+
+Left out on purpose: years dropped (already in **Why**), "groups under 30
+aren't shown" when none were, model names and scores like F1, and any data
+note on "can't answer" or "clarify" replies.
 
 ## 5. Results (2026-12-06)
 

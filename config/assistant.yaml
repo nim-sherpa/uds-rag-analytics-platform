@@ -106,16 +106,16 @@ number_words: ["%", "percent", "percentage", "share", "proportion", "how many", 
 answer:
   max_charts: 3
   max_quotes: 5
-  # Shown in every data note where labels are used (from
+  # Data note: only what helps read THIS answer. One reliability line, for
+  # the measure the answer uses (figures from
   # data/processed/reports/evaluation_test.md, 200 team-labelled answers).
-  accuracy_note: >-
-    Categories, stance and sentiment are AI labels (Gemini v3). On 200
-    answers the team labelled by hand they matched the team about 84% of the
-    time on stance and 83% on sentiment; categories are less exact
-    (weighted F1 0.66).
-  sentiment_note: >-
-    Sentiment judges whether the answer views Northeastern positively or
-    negatively, not its tone.
+  reliability:
+    stance: "Whether an answer sees an advantage is judged by AI, which agreed with the team's own reading 84% of the time."
+    sentiment: "Positive or negative is judged by AI (83% agreement with the team) and means how the answer views Northeastern, not its tone."
+    theme: "Topics are tagged by AI and are less exact than the other measures."
+    theme_compare: "Topics are tagged by AI and are less exact than the other measures, so treat gaps of a few points with caution."
+  trend_note: "Each year is a different graduating class."
+  quotes_note: "Quotes are examples, not counts."
 
 # --- AI-written insight (Gemini) ----------------------------------------------
 insight:

@@ -30,7 +30,7 @@ questions:
   - {q: "How do colleges compare on co-op?", status: answered, intent: theme, by: college}
   - {q: "How do undergrads and grad students compare on co-op?", status: partial, by: level_group}
   - {q: "Does stance differ by gender?", status: partial, by: gender}
-  - {q: "How do program groups compare on networking?", status: partial, by: program_group}   # small groups hidden
+  - {q: "How do program groups compare on networking?", status: answered, by: program_group}   # small groups hidden, named in the data note
   - {q: "Has criticism increased over time?", status: answered, intent: trend}
   - {q: "How has the share saying there is an advantage changed?", status: answered, intent: trend}
   - {q: "Compare 2019 and 2024 on networking", status: answered, intent: trend}
