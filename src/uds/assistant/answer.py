@@ -206,8 +206,8 @@ class Assistant:
     def can_answer(self, question: str) -> bool:
         """Router + guard only (no computation): used to vet suggested follow-ups."""
         p = RT.route(question, all_years=self.years)
-        if p.intent in (RT.CANNOT, RT.CLARIFY):
-            return False
+        if p.intent in (RT.CANNOT, RT.CLARIFY) or p.subject:
+            return False        # (a subject outside the categories needs a check first)
         if p.intent == RT.QUOTES and not p.themes and not re.search(
                 r"\b(say|said|saying|quotes?|comments?|examples?|mention\w*)\b", question.lower()):
             return False        # vague ("What are the results by college?")
@@ -445,6 +445,13 @@ class Assistant:
         filt, yrs = plan.filters or None, plan.years or None
         used_labels, limited, topic_label, hidden, q_years = True, False, None, None, []
 
+        subject_note = ""
+        if plan.subject:
+            checked = self._subject_check(plan)
+            if isinstance(checked, Answer):
+                return checked
+            subject_note = checked
+
         if plan.intent == RT.OVERVIEW:
             ov = Q.overview(self.conn, filters=filt, years=yrs, df=self.df)
             f = FX.Facts(kind="overview")
@@ -547,6 +554,8 @@ class Assistant:
         lines = self._data_note(plan, base_n, yrs_used, hidden=hidden, quote_notes=qnotes,
                                 quotes_shown=not quotes.empty, used_labels=used_labels,
                                 left_out=left_out)
+        if subject_note:
+            lines.append(subject_note)
         asked_few = self.few_response_years(plan.years or [])
         notice = self.few_responses_text(asked_few) if asked_few else ""
         insight = ins.text
@@ -559,6 +568,43 @@ class Assistant:
                       notice=notice, caveats=caveats, facts=f.lines,
                       explore=self._explore(plan, top),
                       label_version=self.df.attrs.get("label_version", ""))
+
+    def _subject_check(self, plan: RT.Plan) -> Answer | str:
+        """
+        "How do students feel about X?" where X is no category or group. The
+        tone (or advantage share) of all answers would silently drop X, so
+        check X against the answers with the quote search's evidence floor:
+        nothing on X -> can't answer; something -> ask what would help.
+        Returns the Answer to give, or a data-note line if the check can't run.
+        """
+        subject = plan.subject
+        try:
+            r = R.retrieve(self.conn, subject, filters=plan.filters or None,
+                           years=plan.years or None, k=int(answer_settings()["max_quotes"]),
+                           ctx=self.ctx, df=self.df)
+        except Exception:                      # search index unavailable: answer, but say so
+            return (f"\u201c{subject}\u201d isn't one of the categories Husky measures, so this "
+                    "covers all answers.")
+        if r.status == R.UNAVAILABLE:
+            return self._cannot(plan, r.reason)
+        n = r.n_relevant if r.ok else 0
+        if n < EVIDENCE_MIN:
+            plan.cannot_kind = "not_covered"
+            some = (f"only {n} answer{'s' if n != 1 else ''} mention{'s' if n == 1 else ''} it, "
+                    "too few" if n else "no answers discuss it closely enough")
+            a = self._cannot(plan, f"The survey asked graduates about advantages over their "
+                                   f"peers, not about {subject}, and {some} to measure how "
+                                   "graduates feel about it.")
+            if n:
+                a.instead = [f"What do graduates say about {subject}?"] + a.instead[:2]
+            return a
+        overall = ("What share of graduates say there is an advantage?" if plan.metric == "stance"
+                   else "How positive are graduates' answers overall?")
+        return Answer(plan.question, CLARIFY, plan,
+                      insight=(f"Some answers mention {subject}, but it isn't one of the "
+                               "categories I measure, so I can't give a figure for it. "
+                               "Which would help?"),
+                      options=[f"What do graduates say about {subject}?", overall])
 
     def _compute(self, plan: RT.Plan) -> Q.Result:
         kw = dict(filters=plan.filters or None, years=plan.years or None, df=self.df)

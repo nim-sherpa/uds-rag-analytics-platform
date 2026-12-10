@@ -88,6 +88,20 @@ out-of-scope topic.
   compares the headline measure: the share saying graduates have an advantage.
 - Follow-ups keep the previous question's filters and years unless the new
   question sets its own.
+- **Opinions about something unmeasured** (added 2026-12-07). "How do
+  students feel about X?" used to be answered with the tone of *all*
+  answers when X wasn't a category, silently dropping X. Now:
+  - Campus-life topics the survey doesn't cover (weather, dining, parking,
+    housing, athletics) are in `out_of_scope` and refused straight away.
+  - Otherwise the router picks out X. If X is a category, group or one of the
+    `general_subjects` ("Northeastern", "overall", "their time here"), the
+    question is answered as before.
+  - If not, the quote search checks how many answers discuss X: fewer than 10
+    → can't answer (with "What do graduates say about X?" offered when there
+    are some); 10 or more → clarify, offering the quotes about X or the
+    overall tone. No figure is given for X either way.
+  - If that check can't run, the overall answer is given and the data note
+    says X isn't one of the categories.
 
 ---
 
@@ -154,17 +168,19 @@ written into config; the wording is in `config/assistant.yaml`
 
 There is no data note on "can't answer" or "clarify" replies.
 
-## 5. Results (2026-12-06)
+## 5. Results (2026-12-06, re-run 2026-12-07)
 
-`python scripts/run_assistant_eval.py`: 42 questions (the SOW list plus tricky
+`python scripts/run_assistant_eval.py`: 48 questions (the SOW list plus tricky
 ones: citizenship, international students, salary, ranking, student IDs,
-campus in 2019, 2012, dining, causal and vague questions).
+campus in 2019, 2012, dining, causal and vague questions, and since
+2026-12-07 six "how do students feel about X" questions). The Gemini column
+is from the 42-question run of 2026-12-06.
 
 | Check | Template only | With Gemini |
 |---|---|---|
-| Status correct | 42/42 | 42/42 |
-| Analysis chosen correctly (intent / categories / grouping) | 26/26, 10/10, 6/6 | same |
-| Follow-ups and alternatives answerable | 42/42 | 42/42 |
+| Status correct | 48/48 | 42/42 |
+| Analysis chosen correctly (intent / categories / grouping) | 28/28, 10/10, 6/6 | 26/26, 10/10, 6/6 |
+| Follow-ups and alternatives answerable | 48/48 | 42/42 |
 | AI insight passed validation | — | 26/26 number answers (an earlier run had 24/26; both failures were harmless bracketed figures, which are now allowed) |
 
 What validation caught during development, all now rejected automatically:
@@ -180,6 +196,10 @@ What validation caught during development, all now rejected automatically:
 - **The router is rule-based.** It covers the SOW questions and common
   wording; unusual phrasing can be mis-routed (usually to a quote search,
   which is safe but less useful). New wording is a config edit.
+- **"Feel about X" relies on the quote search's floor.** A loosely related
+  match can count as evidence ("campus security" matches answers about job
+  security), so a few off-topic subjects get a clarify reply instead of a
+  refusal. Neither gives a figure for X.
 - **The validator checks numbers, directions and wording, not every
   meaning.** A correct figure attached to the wrong group in a sentence that
   doesn't say "than" isn't caught; nor is a subtle paraphrase. The template

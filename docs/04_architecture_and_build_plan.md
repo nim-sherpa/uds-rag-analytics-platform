@@ -38,7 +38,7 @@ question ─► router (rules, config/assistant.yaml)
 | 5. Quote retrieval | Hybrid search, no vector database, insufficient-evidence floor | `src/uds/rag/` | `docs/09` |
 | 6. Assistant | Rule router, code-written answers, validated AI insight | `src/uds/assistant/` | `docs/10` |
 | 7. Interface | Ask Husky chat, Explore dashboard, PDF/PowerPoint export | `src/uds/app/` | `docs/11` |
-| 8. Test, evaluate, document | 378 tests incl. end-to-end on synthetic data; evaluation report; limitations; fresh-clone check | `tests/` | `docs/12`, `docs/13` |
+| 8. Test, evaluate, document | 411 tests incl. end-to-end on synthetic data; evaluation report; limitations; fresh-clone check | `tests/` | `docs/12`, `docs/13` |
 
 **Changed from the plan:** no ChromaDB (FTS5 + NumPy vectors were enough);
 no VADER or transformer sentiment (dropped 2026-11-30); Gemini instead of a
@@ -223,6 +223,11 @@ Model downloads (~0.1–0.5 GB each; an Ollama LLM ~2–5 GB) will be confirmed 
   calls the assistant directly (`Assistant.ask` in
   `src/uds/assistant/answer.py`). Supersedes the "on a FastAPI backend" part
   of the 2026-11-23 frontend decision and the FastAPI parts of §3 and §6.
+- **Hosting and login are out of scope** (project lead): this project
+  delivers a version that runs on one computer. Shared hosting and sign-in
+  are future steps for UDS, depending on where they run it.
+- **Exports checked in PowerPoint** (project lead): the exported decks open
+  and lay out correctly, one slide per answer.
 
 ### Decided 2026-12-07 (Phase 7, Ask Husky)
 - **Interface:** Streamlit + Plotly, local only (`src/uds/app/`, port 8502).

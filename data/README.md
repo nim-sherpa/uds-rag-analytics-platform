@@ -30,6 +30,9 @@ data/
    python scripts/run_build.py
    ```
 
-`data/processed/uds.db` is a derived artifact. It is fully reproducible from
-`data/raw/` plus `config/`, so it never needs to be shared or backed up
-separately — and because it contains the verbatims, it never should be.
+`data/processed/uds.db` is a derived artifact, rebuilt from `data/raw/` plus
+`config/`. It contains the verbatims, so it is never shared with anyone except
+UDS (the data owner), for the one computer that runs Ask Husky, through an
+approved Northeastern channel: see `docs/14_handover_guide.md`. The AI labels
+in it can only be rebuilt cheaply with `data/cache/llm_cache.db`, and the
+team's hand labels live only in `data/review/review.db`, so back those two up.

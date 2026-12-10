@@ -198,4 +198,5 @@ keeps the conversation, follow-up buttons keep filters, Clear filters.
 ## 9. Not built (on purpose)
 
 Chart builders, raw tables and custom metrics in the dashboard; loading data
-from the app; logins and hosting (local only for now).
+from the app; logins and hosting (out of scope for this project, a future step
+for UDS; it runs on one computer).

@@ -174,6 +174,65 @@ class TestAnswers:
         assert again.plan.filters.get("level_group") == "Graduate"
 
 
+class TestOffTopicOpinions:
+    """ "How do students feel about X?" must not become the tone of every answer. """
+
+    @pytest.mark.parametrize("q", [
+        "How do students feel about the weather?",
+        "How do graduates feel about parking?",
+        "How positive are graduates about the dining halls?",
+        "What share of graduates are positive about the weather?",
+        "How do graduates feel about campus security?",
+        "How positive are graduates about the Boston nightlife?",
+    ])
+    def test_refused_without_a_figure(self, bot, q):
+        a = bot.ask(q)
+        assert a.status == A.CANNOT
+        assert not a.charts and a.quotes.empty and not a.tables
+        assert not re.search(r"\d+(\.\d+)?%", a.insight + a.why)
+        assert a.instead                                    # a question it can answer
+
+    @pytest.mark.parametrize("q", [
+        "How do students feel about Northeastern?",
+        "How do students feel overall?",
+        "How do students feel about their time here?",
+        "How positive are graduates' answers overall?",
+    ])
+    def test_general_tone_questions_are_still_answered(self, bot, q):
+        a = bot.ask(q)
+        assert a.status == A.ANSWERED and a.charts
+
+    def test_a_subject_some_answers_mention_gets_a_choice(self, bot, monkeypatch):
+        from uds.rag import retrieve as R
+        monkeypatch.setattr(A.R, "retrieve",
+                            lambda *a, **k: R.Retrieval("q", R.OK, n_relevant=40))
+        a = bot.ask("How do graduates feel about campus security?")
+        assert a.status == A.CLARIFY and not a.charts
+        assert a.options[0] == "What do graduates say about campus security?"
+        assert bot.can_answer(a.options[1])
+
+    def test_a_subject_only_a_handful_mention_is_refused_with_the_quote_question(
+            self, bot, monkeypatch):
+        from uds.rag import retrieve as R
+        monkeypatch.setattr(A.R, "retrieve",
+                            lambda *a, **k: R.Retrieval("q", R.OK, n_relevant=6))
+        a = bot.ask("How do graduates feel about campus security?")
+        assert a.status == A.CANNOT and "only 6 answers" in a.why
+        assert a.instead[0] == "What do graduates say about campus security?"
+
+    def test_if_the_check_cannot_run_the_data_note_says_so(self, bot, monkeypatch):
+        def broken(*a, **k):
+            raise RuntimeError("no index")
+        monkeypatch.setattr(A.R, "retrieve", broken)
+        a = bot.ask("How do graduates feel about campus security?")
+        assert a.status == A.ANSWERED
+        assert any("campus security" in l and "isn't one of the categories" in l
+                   for l in a.note_lines)
+
+    def test_off_topic_opinions_are_never_suggested(self, bot):
+        assert not bot.can_answer("How do graduates feel about campus security?")
+
+
 # --- the AI path, with a fake provider -------------------------------------------------
 
 class TestAIPath:

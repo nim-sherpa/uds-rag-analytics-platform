@@ -52,6 +52,7 @@ class Plan:
     missing_field: str | None = None
     options: list[str] = field(default_factory=list)   # CLARIFY choices
     inherited: list[str] = field(default_factory=list) # what came from the previous question
+    subject: str | None = None            # "feel about X" where X is no category or group
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -112,6 +113,57 @@ def _years(q: str, all_years: list[int]) -> list[int]:
     found = sorted({int(y) for y in re.findall(r"\b(20\d\d)\b", q)})
     found = [y for y in found if lo - 20 <= y <= hi + 20]
     return found
+
+
+# --- subject of an opinion question ------------------------------------------------
+
+_OPINION = re.compile(
+    r"\b(?:feel|feels|felt|feeling|feelings|think|thinks|thought|opinion|opinions|views?|"
+    r"satisfied|satisfaction|happy|unhappy|positive|positively|negative|negatively|tone|"
+    r"sentiment)\b.*?\b(?:about|of|with|on|regarding|toward|towards|for)\s+(.+)$", re.I)
+_FILLER = {"the", "a", "an", "their", "its", "his", "her", "our", "my", "your", "this",
+           "that", "these", "those", "at", "in", "of", "with", "on", "for", "and", "or",
+           "to", "from", "since", "after", "before", "between", "over", "by", "across",
+           "each", "per", "there", "here", "is", "are", "was", "were", "be", "been", "has",
+           "have", "had", "do", "does", "did", "how", "what", "who", "students", "student",
+           "graduates", "graduate", "grads", "people", "respondents", "they", "them",
+           "generally", "general", "whole", "all", "years", "year", "time", "trend",
+           "trends", "changed", "change", "now", "recently", "last", "past", "recent",
+           "compare", "compared", "versus", "vs", "differ", "split", "breakdown"}
+
+
+def _trim(x: str) -> str:
+    """ "comments about the library changed over time?" -> "the library" """
+    x = re.sub(r"\s+", " ", x).strip(" ?.!")
+    x = re.sub(r"^(?:the )?(?:comments|answers|responses)\s+(?:about|on|regarding)\s+", "",
+               x, flags=re.I)
+    x = re.split(r"\s+(?:changed|change|changing|over time|over the years|since|in (?:19|20)\d\d|"
+                 r"by|across|compared|between|before|after|from|among|vs|versus)\b", x,
+                 maxsplit=1, flags=re.I)[0]
+    return x.strip(" ?.!,")
+
+
+def _subject(q: str, v: dict, question: str) -> str | None:
+    """
+    The X in "How do students feel about X?", if X is something the plan
+    doesn't already cover: no category, group, filter value or general word
+    ("Northeastern", "their time here"). None = nothing left over.
+    """
+    m = _OPINION.search(q)
+    if not m:
+        return None
+    rest = " " + _trim(m.group(1)) + " "
+    known = (list(v["general_subjects"]) + list(v["values"].keys())
+             + [w for ws in v["groups"].values() for w in ws]
+             + [w for ws in v["themes"].values() for w in ws] + list(v["all_themes"]))
+    for p in _find(rest, known):
+        rest = re.sub(r"(?<![a-z0-9])" + re.escape(p.lower()) + r"(?![a-z0-9])", " ", rest)
+    words = [w for w in re.findall(r"[a-z][a-z'-]*", re.sub(r"\b(19|20)\d\d\b", " ", rest))
+             if w not in _FILLER]
+    if not words:
+        return None
+    shown = _OPINION.search(re.sub(r"\s+", " ", question.replace("\u2019", "'")).strip())
+    return _trim((shown or m).group(1))
 
 
 # --- main -----------------------------------------------------------------------
@@ -278,6 +330,12 @@ def route(question: str, *, all_years: list[int], previous: Plan | None = None) 
         plan.intent, plan.want_quotes, plan.topic = QUOTES, True, question
     else:
         plan.intent, plan.want_quotes, plan.topic = QUOTES, True, question
+
+    # "How do students feel about the weather?": tone or stance of ALL answers
+    # would silently drop the subject. answer.py checks it against the answers.
+    if plan.intent in (SENTIMENT, STANCE) or (plan.intent == TREND and
+                                              plan.metric in ("sentiment", "stance")):
+        plan.subject = _subject(q, v, question)
 
     # Numbers for a single category also get a few supporting quotes.
     if plan.intent in (THEME, CATEGORY_SENTIMENT) and len(plan.themes) == 1 and not plan.by:

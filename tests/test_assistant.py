@@ -150,6 +150,42 @@ class TestRouter:
         p = route(q)
         assert p.intent == RT.CANNOT and p.cannot_kind == kind
 
+    @pytest.mark.parametrize("q,topic", [
+        ("How do students feel about the weather?", "weather"),
+        ("What share of graduates are positive about parking?", "parking"),
+        ("How do graduates feel about the dining halls?", "dining"),
+        ("How satisfied are students with housing?", "housing"),
+        ("What do graduates think of the sports teams?", "athletics"),
+    ])
+    def test_campus_life_is_out_of_scope(self, q, topic):
+        p = route(q)
+        assert p.intent == RT.CANNOT and p.cannot_kind == "out_of_scope" and p.topic == topic
+
+    @pytest.mark.parametrize("q,subject", [
+        ("How do students feel about campus security?", "campus security"),
+        ("How positive are graduates about the Boston nightlife?", "the Boston nightlife"),
+        ("Has the tone of comments about the library changed over time?", "the library"),
+        ("What do graduates think of the library?", None),        # a quote search: own floor
+    ])
+    def test_opinion_about_something_unmeasured_names_the_subject(self, q, subject):
+        assert route(q).subject == subject
+
+    @pytest.mark.parametrize("q", [
+        "How do students feel about Northeastern?",
+        "How do students feel overall?",
+        "How do students feel about their time here?",
+        "How do students feel about their education since 2017?",
+        "How do graduate students feel about Northeastern?",
+        "How do students in Khoury feel about the university?",
+        "How positive are graduates' answers overall?",
+        "How has sentiment changed over time?",
+        "What is the sentiment breakdown by college?",
+        "How do students feel about co-op?",
+    ])
+    def test_general_opinion_questions_have_no_subject(self, q):
+        p = route(q)
+        assert p.intent != RT.CANNOT and p.subject is None
+
     def test_longest_phrase_wins(self):
         assert route("What do graduates say about the alumni network?").themes == ["alumni_network"]
 

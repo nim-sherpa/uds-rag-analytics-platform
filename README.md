@@ -103,6 +103,8 @@ python -m pytest tests/ -q                    # 5 checks skip until the real dat
 
 **With the real data:**
 
+Setting it up at UDS? Follow [`docs/14_handover_guide.md`](docs/14_handover_guide.md).
+
 Place the source workbook at `data/raw/UDS_Project_Clean.xlsx` (see
 [`data/README.md`](data/README.md)), then:
 
@@ -123,7 +125,7 @@ python scripts/run_theme_discovery.py         # local embeddings + theme discove
 python scripts/run_rag_eval.py                # quote retrieval: semantic vs keyword vs hybrid (local review file)
 python scripts/ask.py "What share mention co-op?"   # ask the assistant (add --no-ai for a fully local answer)
 python scripts/run_app.py                            # Ask Husky in the browser: http://localhost:8502
-python scripts/run_assistant_eval.py          # 42-question assistant check (add --ai to test Gemini insights)
+python scripts/run_assistant_eval.py          # 48-question assistant check (add --ai to test Gemini insights)
 python -m pytest tests/ -q
 ```
 
@@ -194,6 +196,7 @@ docs/
   05–11                          design and guides per phase (labels, analytics, quotes, assistant, Ask Husky)
   12_evaluation_report.md        final evaluation results
   13_known_limitations.md        what it can't do, and what to do about it
+  14_handover_guide.md           setting it up at UDS with the real data
 data/                  NEVER COMMITTED — see data/README.md
 ```
 
@@ -269,6 +272,8 @@ substitute a proxy and it does not estimate.
 | 3 — Theme & sentiment analytics | Complete: team labels and adjudication in; rules, ML and Gemini scored; Gemini v3 chosen and run on all responses |
 | 4 — Quantitative + semantic analytics | Built: availability guard, analytics, local embeddings, similar-answer search, theme discovery (`src/uds/analytics/`, `src/uds/semantic/`; see `docs/08_analytics_guide.md`). Analytics use the Gemini v3 labels. Theme discovery review closed: no category gaps on the Gemini labels |
 | 5 — Quote retrieval (RAG) | Built: SQLite FTS5 keyword index + local embeddings, hybrid fusion, "insufficient evidence" floor, category quotes from the labels, reference-document hook; no vector database (`src/uds/rag/`; see `docs/09_rag_guide.md`). Hybrid recall@10 0.76, MRR 0.86 on 31 test questions |
-| 6 — Assistant (router + answers) | Built: rule-based router, availability checks, code-written numbers/charts/data note/limitation answers, Gemini writes only the key insight and follow-ups, validated against the computed results with a template fallback (`src/uds/assistant/`; see `docs/10_assistant_guide.md`). 42/42 test questions correct |
+| 6 — Assistant (router + answers) | Built: rule-based router, availability checks, code-written numbers/charts/data note/limitation answers, Gemini writes only the key insight and follow-ups, validated against the computed results with a template fallback (`src/uds/assistant/`; see `docs/10_assistant_guide.md`). 48/48 test questions correct |
 | 7 — Interface (Ask Husky) | Built: Streamlit chat + Explore dashboard, Plotly charts, PDF and PowerPoint exports (`src/uds/app/`; see `docs/11_ask_husky_guide.md`) |
-| 8 — Test, evaluate, document | Done: end-to-end tests on synthetic data (378 tests pass), fresh-clone check, `docs/12_evaluation_report.md`, `docs/13_known_limitations.md`. Human answer review skipped by decision |
+| 8 — Test, evaluate, document | Done: end-to-end tests on synthetic data (411 tests pass), fresh-clone check, `docs/12_evaluation_report.md`, `docs/13_known_limitations.md`. Human answer review skipped by decision |
+
+**Future steps for UDS (out of scope for this project):** shared hosting and sign-in. Ask Husky runs on one computer today; where and how it's hosted depends on where UDS runs it.

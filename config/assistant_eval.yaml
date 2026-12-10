@@ -53,6 +53,14 @@ questions:
   - {q: "How does co-op differ by campus in 2019?", status: cannot}
   - {q: "What did graduates say in 2012?", status: cannot}
   - {q: "What do students say about dining hall food?", status: cannot}
+  # "feel about X" where X isn't measured: refused, not the tone of all answers (2026-12-07)
+  - {q: "How do students feel about the weather?", status: cannot}
+  - {q: "What share of graduates are positive about parking?", status: cannot}
+  - {q: "How do graduates feel about campus security?", status: clarify}   # 10+ answers mention it: quotes or overall tone
+  - {q: "How positive are graduates about the Boston nightlife?", status: cannot}
+  # ...while general ones keep their answer
+  - {q: "How do students feel about Northeastern?", status: answered, intent: sentiment}
+  - {q: "How do students feel about their time here?", status: answered, intent: sentiment}
   - {q: "Does co-op make students more employable?", status: partial}
   - {q: "Do responses differ?", status: clarify}
   - {q: "How do men and women compare on co-op in 2017?", status: cannot}

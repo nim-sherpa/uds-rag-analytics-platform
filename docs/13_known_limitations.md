@@ -54,6 +54,7 @@ stakeholder guide.
 | Limitation | Effect | What to do / where |
 |---|---|---|
 | The router is rule-based | Unusual wording can be mis-routed, usually to a quote search (safe, less useful) | Add wording in config (`docs/10`) |
+| "How do students feel about X?" for an unmeasured X is judged by the quote search | Loose matches ("campus security" ~ job security) can turn a refusal into a clarify reply; never a figure for X | Add the topic to `out_of_scope` in `config/assistant.yaml` (`docs/10` §2) |
 | One question per turn | "Co-op by college and year" answers the first part | Ask follow-ups |
 | The validator checks numbers, directions and wording, not every meaning | A correct figure tied to the wrong group, without "than", isn't caught | Template sentences only: `--no-ai` or `insight.enabled: false` |
 | Up to 5 scrubbed, name-redacted quotes go to Gemini (approved paid plan) | Not fully local while AI is on | `--no-ai` keeps everything on the machine |
@@ -63,8 +64,7 @@ stakeholder guide.
 
 | Limitation | Effect | What to do / where |
 |---|---|---|
-| Runs on one computer, no login | Anyone with access to that machine can use it; no shared hosting | Decide hosting and sign-in with UDS |
+| Runs on one computer, no login | Anyone with access to that machine can use it; no shared hosting | Out of scope for this project (decided 2026-12-07): a future step for UDS, depending on where they run it |
 | No API, by decision (FastAPI not wanted, 2026-12-07) | Other tools can't call the assistant over the network | Python code can call `Assistant.ask` in `src/uds/assistant/answer.py` directly |
 | No label-review screen in Ask Husky | Label corrections use the separate labeling app | `app/labeling.py` |
-| Exports are checked by code, not opened in PowerPoint itself | Layout on other PowerPoint versions is unverified | Open one exported deck in PowerPoint |
 | Dashboard has fixed views only | No custom charts, raw tables or new metrics | By design (`docs/11` §9) |

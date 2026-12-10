@@ -5,7 +5,7 @@
 Every automated check passes. The numbers in answers are exact database
 counts; the labels behind them match the team's reading about 8 times in 10
 for advantage and tone; quotes are found reliably; and the assistant gives the
-right kind of reply to all 42 test questions. The optional human answer
+right kind of reply to all 48 test questions. The optional human answer
 review was skipped by decision (§6).
 
 | Area | Result | How it was measured |
@@ -15,9 +15,10 @@ review was skipped by decision (§6).
 | Labels: topics | weighted-F1 **0.66**, macro-F1 0.54 | same |
 | Labels: tone per topic | **0.93** accuracy | same |
 | Quote search | recall@10 **0.76**, MRR **0.86**, 0 false refusals of 26 | 31 test questions (`docs/09`) |
-| Assistant replies | **42/42** right status; 26/26 analyses, 10/10 topics, 6/6 groupings; 42/42 follow-ups answerable | `config/assistant_eval.yaml` |
-| Automated tests | **378 passed** (the 5 real-database checks skip on a fresh clone) | `python -m pytest tests/ -q` |
+| Assistant replies | **48/48** right status; 28/28 analyses, 10/10 topics, 6/6 groupings; 48/48 follow-ups answerable | `config/assistant_eval.yaml` |
+| Automated tests | **411 passed** (the 5 real-database checks skip on a fresh clone) | `python -m pytest tests/ -q` |
 | Fresh-clone setup | Works: synthetic demo builds, all tests pass | §5 |
+| Exports | One slide and one PDF page per answer; decks checked in PowerPoint (2026-12-07) | `tests/test_app.py`, project lead |
 | Human answer review | **Skipped** by decision (2026-12-07) | §6 |
 
 ---
@@ -71,16 +72,18 @@ stray quote. Details and settings: `docs/09_rag_guide.md`.
 
 ## 3. Assistant (Phases 6–7)
 
-`python scripts/run_assistant_eval.py` runs 42 questions: the SOW list plus
+`python scripts/run_assistant_eval.py` runs 48 questions: the SOW list plus
 tricky ones (citizenship, international students, salary, rankings, student IDs,
-campus in 2019, the year 2012, dining, causal and vague wording). Re-run
-2026-12-07 after the Phase 7 changes, template sentences:
+campus in 2019, the year 2012, dining, causal and vague wording, and six
+"how do students feel about X" questions added 2026-12-07 after a router fix:
+off-topic subjects such as the weather used to get the tone of all answers).
+Re-run 2026-12-07, template sentences:
 
 | Check | Result |
 |---|---|
-| Right kind of reply (answered / partial / limited / can't / clarify) | 42/42 |
-| Right analysis, topic and grouping | 26/26, 10/10, 6/6 |
-| Every suggested follow-up and alternative is answerable | 42/42 |
+| Right kind of reply (answered / partial / limited / can't / clarify) | 48/48 |
+| Right analysis, topic and grouping | 28/28, 10/10, 6/6 |
+| Every suggested follow-up and alternative is answerable | 48/48 |
 | AI insight passes validation (with Gemini, 2026-12-06) | 26/26 number answers |
 
 The validator rejects any AI sentence with a figure that isn't computed, a
@@ -89,7 +92,7 @@ misnames the measure; the template sentence is used instead.
 
 ## 4. Automated tests
 
-378 tests, all passing on this machine (about 20 seconds):
+411 tests, all passing on this machine (about 20 seconds):
 
 | Suite | Covers |
 |---|---|
@@ -119,7 +122,7 @@ from the demo database.
 
 ## 6. Human answer review (skipped)
 
-The review plan (`docs/06`, Task 5) included an optional human read of the 42
+The review plan (`docs/06`, Task 5) included an optional human read of the
 answers for quote fit and tone. The project lead decided on 2026-12-07 to skip
 it: the numbers, reply types and change wording are checked by code on every
 answer, and quote search was evaluated separately (§2). What stays unchecked
@@ -134,6 +137,6 @@ rate the **Answers** sheet of `data/processed/reports/assistant_eval_review.xlsx
 ```bash
 python scripts/run_evaluate.py          # labels vs the team's answer key
 python scripts/run_rag_eval.py          # quote search
-python scripts/run_assistant_eval.py    # 42 questions (--ai for Gemini insights)
+python scripts/run_assistant_eval.py    # 48 questions (--ai for Gemini insights)
 python -m pytest tests/ -q              # all tests
 ```

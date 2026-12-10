@@ -84,6 +84,23 @@ out_of_scope:
   admissions: ["acceptance rate", "admission rate", "admissions", "sat score", "gpa"]
   employment_rate: ["employment rate", "placement rate", "percent employed", "unemployment"]
   prediction: ["predict", "prediction", "forecast", "next year will", "in 2030"]
+  # Campus life the survey question doesn't cover (decided 2026-12-07)
+  weather: ["weather", "the snow", "boston winters"]
+  dining: ["dining", "dining hall", "dining halls", "cafeteria", "meal plan", "meal plans", "campus food"]
+  parking: ["parking"]
+  housing: ["housing", "dorm", "dorms", "residence hall", "residence halls", "on-campus housing"]
+  athletics: ["sports", "athletics", "varsity", "sports teams", "the gym"]
+
+# "How do students feel about X?": if X is none of the categories, groups or
+# these general words, the answer can't be the tone of all answers. Husky
+# checks whether any answers discuss X (the quote search's evidence floor):
+# none -> can't answer; some -> asks whether to show quotes or the overall tone.
+general_subjects: ["northeastern", "neu", "nu", "the university", "university", "school",
+                   "education", "their education", "degree", "degrees", "experience",
+                   "experiences", "time", "time here", "here", "overall", "everything",
+                   "it", "things", "studies", "program", "programs", "college",
+                   "colleges", "advantage", "advantages", "peers", "survey", "answers",
+                   "responses", "comments", "graduating", "graduation", "after graduation"]
 
 # Asking to identify a person -> refused.
 privacy_patterns:
