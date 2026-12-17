@@ -1,4 +1,4 @@
-# UDS Conversational Survey Analytics
+# UDS Analytics AI Chatbot - ASK HUSKY
 
 An AI-powered conversational analytics platform for Northeastern University's
 Office of the Provost — **University Decision Support (UDS)**.
