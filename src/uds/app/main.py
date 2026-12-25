@@ -27,6 +27,8 @@ if s.page not in ("chat", "dashboard"):
     s.page = "chat"
 st.markdown(theme.css(s.page), unsafe_allow_html=True)
 st.markdown(theme.header_html(), unsafe_allow_html=True)
+if state.bot().synthetic:
+    st.markdown(theme.demo_banner_html(), unsafe_allow_html=True)
 
 if s.page == "dashboard":
     dashboard.screen()

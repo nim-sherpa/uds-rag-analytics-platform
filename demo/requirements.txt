@@ -1,0 +1,17 @@
+# Only what the hosted demo needs. Streamlit Community Cloud uses this file
+# because it sits next to demo/streamlit_app.py.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.16.0+cpu ; sys_platform == "linux"   # CPU build: no 2+ GB of GPU libraries
+streamlit==1.45.1
+pandas==2.3.3
+numpy==2.1.3
+PyYAML==6.0.2
+scipy==1.16.3
+scikit-learn==1.8.0
+sentence-transformers==6.3.0
+plotly==5.24.1
+kaleido==0.2.1
+python-pptx==1.0.2
+reportlab==4.4.10
+openpyxl==3.1.5
+tabulate==0.9.0          # answer tables (Copy button)

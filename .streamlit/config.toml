@@ -1,9 +1,18 @@
-# Local-only settings for the Streamlit apps.
+# demo-site branch: settings for the hosted, made-up-data demo.
+# (On main this file limits the apps to this computer. A hosting service has to
+# reach the demo, so that limit is removed HERE ONLY: don't merge into main.)
 [server]
-# Only this computer can open the app; other machines on the network can't.
-address = "localhost"
 headless = true
 
 [browser]
-# Don't send Streamlit usage statistics anywhere.
 gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+base = "light"
+primaryColor = "#C8102E"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F4F6"
+textColor = "#1F2328"

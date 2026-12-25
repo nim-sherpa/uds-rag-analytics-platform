@@ -11,6 +11,10 @@ inside demo_dir. Then run any app against it with:
     UDS_DB_PATH=demo_dir/uds.db UDS_REVIEW_DB_PATH=demo_dir/review.db \
         streamlit run app/labeling.py
 
+Add --showcase for the richer set behind the hosted demo (demo/): more
+answers, some criticism of named areas, and made-up per-category sentiment, so
+"What are graduates' top three concerns?" can be answered too.
+
 or try Ask Husky on it (no AI, demo labels):
 
     python scripts/run_app.py --demo demo_dir
@@ -48,20 +52,50 @@ BODIES = [
     "depends on the person",
     "",
 ]
+# --showcase only: answers that criticise a named area -> that area's category.
+CRITICISMS = {
+    "the coursework and faculty felt outdated": "academics_curriculum",
+    "the career office was hard to reach": "career_job_placement",
+    "networking events were rarely useful": "networking_connections",
+}
+SHOWCASE_ROWS = 4000
 COLLEGES = ["College of Engineering", "College of Science", "D'Amore-McKim School of Business",
             "Khoury College of Computer Sciences", "School of Law", "College of Professional Studies"]
 LEVELS = ["Undergraduate", "Graduate", "Law"]
 
 
-def main() -> int:
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "demo").resolve()
+def add_category_sentiment(conn) -> None:
+    """Made-up per-category sentiment: negative where the template criticises that area."""
+    negative = {"disadvantage_mentioned", "no_advantage"}
+    rows = []
+    for rid, code, version, text in conn.execute(
+            "SELECT t.response_id, t.theme_code, t.model_version, r.raw_text "
+            "FROM response_theme t JOIN response r USING (response_id) "
+            "WHERE t.presence IN ('explicit','implicit')").fetchall():
+        bad = code in negative or any(c == code and b in (text or "")
+                                      for b, c in CRITICISMS.items())
+        tone = "negative" if bad else "neutral" if code == "uncertain_unknown" else "positive"
+        rows.append((rid, code, tone, version))
+    conn.executemany("INSERT OR REPLACE INTO response_aspect_sentiment "
+                     "(response_id, theme_code, sentiment, method, model_version) "
+                     "VALUES (?,?,?,'demo',?)", rows)
+    conn.commit()
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    showcase = "--showcase" in args
+    args = [a for a in args if a != "--showcase"]
+    out = Path(args[0] if args else "demo").resolve()
     out.mkdir(parents=True, exist_ok=True)
     rng = random.Random(7)
+    # Criticisms get extra weight so each has 30+ answers in a single year.
+    bodies = BODIES + (list(CRITICISMS) * 3 if showcase else [])
     rows = []
-    for i in range(1200):
-        opener, body = rng.choice(OPENERS), rng.choice(BODIES)
+    for i in range(SHOWCASE_ROWS if showcase else 1200):
+        opener, body = rng.choice(OPENERS), rng.choice(bodies)
         if rng.random() < 0.3:
-            body = f"{body} and {rng.choice(BODIES)}".strip(" and")
+            body = f"{body} and {rng.choice(bodies)}".strip(" and")
         text = " ".join(x for x in (opener, body) if x) or rng.choice(["None", "idk", ""])
         rows.append({"ID": f"D{i:05d}", "Year": str(rng.randint(2016, 2026)),
                      "Any advantages? Please explain.": text,
@@ -92,6 +126,8 @@ def main() -> int:
     from uds.review import sampling, store
     ingest.build(cfg_path, verbose=False)
     classify_all(verbose=False)
+    if showcase:
+        add_category_sentiment(db.connect())
     r = sampling.draw(db.connect(), store.connect())
     print(f"Demo ready in {out}: {len(rows)} synthetic responses, {r['items']} sample items.")
     print(f"  UDS_DB_PATH={out / 'uds.db'} UDS_REVIEW_DB_PATH={out / 'review.db'}")

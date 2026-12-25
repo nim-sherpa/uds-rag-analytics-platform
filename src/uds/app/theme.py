@@ -76,6 +76,12 @@ def header_html() -> str:
             '</div>')
 
 
+def demo_banner_html() -> str:
+    """Shown on every screen when the database is synthetic."""
+    return ('<div class="ah-demo"><b>Demo.</b> Every answer, quote and figure here is made up. '
+            'These are not real survey results.</div>')
+
+
 def css(page: str) -> str:
     width = DASH_WIDTH if page == "dashboard" else CHAT_WIDTH
     return f"""
@@ -105,6 +111,9 @@ def css(page: str) -> str:
                     border-radius:50%; background:{RED}; margin-left:5px;
                     vertical-align:middle; }}
   .ah-tag {{ font-size:.78rem; color:{INK_2}; }}
+
+  .ah-demo {{ background:#FFF6E0; border:1px solid #F0D48A; border-radius:10px;
+             padding:8px 14px; margin:0 0 12px 0; font-size:.85rem; color:{INK}; }}
 
   /* Messages: user on the right in red, Husky on the left in light grey */
   .ah-user {{ display:flex; justify-content:flex-end; margin:14px 0 6px 0; }}

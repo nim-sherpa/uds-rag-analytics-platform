@@ -34,6 +34,7 @@ from .. import config
 from ..analytics import frame as fr
 from ..analytics import guard
 from ..analytics import queries as Q
+from ..llm import gate
 from ..rag import retrieve as R
 from . import accuracy as ACC
 from . import charts as CH
@@ -166,6 +167,7 @@ class Assistant:
         self._ctx = ctx
         self.labels = fr.theme_labels()
         self.min_n = int(fr.settings()["min_cell_size"])
+        self.synthetic = gate.data_is_synthetic(conn)      # made-up demo data: say so
 
     # -- helpers ---------------------------------------------------------------
 
@@ -310,6 +312,8 @@ class Assistant:
         few = [y for y in self.few_response_years(years) if y not in (plan.years or [])]
         if few:                     # (asked-about years get the same caution at the top)
             lines.append(self.few_responses_text(few))
+        if self.synthetic:          # goes into every export too
+            lines.append("Made-up demo data, not real survey results.")
         if not base_n:
             return lines + quote_notes
         if hidden:

@@ -29,6 +29,16 @@ from uds.review import sampling, store  # noqa: E402
 
 st.set_page_config(page_title="UDS Labeling", page_icon="🏷️", layout="centered")
 
+# This branch's .streamlit/config.toml has no localhost-only setting (a hosting
+# service has to reach the demo), so never serve REAL responses from here.
+from uds.llm import gate  # noqa: E402
+
+if (st.get_option("server.address") != "localhost"
+        and not gate.data_is_synthetic(db.connect())):
+    st.error("Real survey answers are only shown on this computer. Restart with: "
+             "streamlit run app/labeling.py --server.address localhost")
+    st.stop()
+
 # ---------------------------------------------------------------------------
 # Static content
 # ---------------------------------------------------------------------------
