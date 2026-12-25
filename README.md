@@ -12,6 +12,10 @@ available" when the dataset genuinely cannot answer the question.
 (23,286 responses) — *"Do you feel Northeastern students have any advantages
 over non-Northeastern peers? Please explain."*
 
+**Try the demo:** <https://ask-husky-demo.streamlit.app>
+Every answer, quote and figure in it is made up; it contains no real survey
+data. If it has gone to sleep, give it a minute to wake up.
+
 > **Confidential data.** The survey verbatims are student data covered by an
 > NDA and the NU Student Confidentiality Agreement. **No survey data is tracked
 > in this repository.** See [Data handling](#data-handling).
